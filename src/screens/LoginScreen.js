@@ -45,8 +45,11 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
     try {
       const response = await authService.login(trimmedLogin, password);
       await AsyncStorage.setItem('token', response.data.token);
+      if (response.data?.user) {
+        await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
+      }
       if (onLoginSuccess) {
-        onLoginSuccess();
+        onLoginSuccess(response.data?.user);
       } else if (navigation?.replace) {
         navigation.replace('Dashboard');
       }

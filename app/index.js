@@ -5,5 +5,15 @@ import LoginScreen from '../src/screens/LoginScreen';
 export default function IndexRoute() {
   const router = useRouter();
 
-  return <LoginScreen onLoginSuccess={() => router.replace('/(tabs)/overview')} />;
+  const handleLoginSuccess = (user) => {
+    if (user?.role === 'installation_admin') {
+      router.replace('/(tabs)/admin-assign');
+    } else if (user?.role === 'finance_admin') {
+      router.replace('/(tabs)/admin-review');
+    } else {
+      router.replace('/(tabs)/overview');
+    }
+  };
+
+  return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
 }

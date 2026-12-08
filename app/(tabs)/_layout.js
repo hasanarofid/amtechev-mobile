@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS } from '../../src/styles/theme';
@@ -20,6 +21,25 @@ function TabBarItem({ focused, label, activeIcon, inactiveIcon }) {
 }
 
 export default function TabLayout() {
+  const [role, setRole] = useState('installer');
+
+  useEffect(() => {
+    AsyncStorage.getItem('user').then((raw) => {
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.role) setRole(parsed.role);
+      } catch (_e) {
+        // Ignore invalid stored JSON
+      }
+    });
+  }, []);
+
+  const isInstaller = role === 'installer';
+  const isInstallationAdmin = role === 'installation_admin';
+  const isFinanceAdmin = role === 'finance_admin';
+  const isSuperAdmin = role === 'admin';
+
   return (
     <Tabs
       screenOptions={{
@@ -33,13 +53,9 @@ export default function TabLayout() {
         name="overview"
         options={{
           title: 'Home',
+          href: isInstaller || isSuperAdmin ? undefined : null,
           tabBarIcon: ({ focused }) => (
-            <TabBarItem
-              focused={focused}
-              label="Home"
-              activeIcon="home"
-              inactiveIcon="home-outline"
-            />
+            <TabBarItem focused={focused} label="Home" activeIcon="home" inactiveIcon="home-outline" />
           ),
         }}
       />
@@ -47,13 +63,9 @@ export default function TabLayout() {
         name="history"
         options={{
           title: 'Claims',
+          href: isInstaller ? undefined : null,
           tabBarIcon: ({ focused }) => (
-            <TabBarItem
-              focused={focused}
-              label="Claims"
-              activeIcon="receipt"
-              inactiveIcon="receipt-outline"
-            />
+            <TabBarItem focused={focused} label="Claims" activeIcon="receipt" inactiveIcon="receipt-outline" />
           ),
         }}
       />
@@ -61,13 +73,39 @@ export default function TabLayout() {
         name="payments"
         options={{
           title: 'Payments',
+          href: isInstaller ? undefined : null,
           tabBarIcon: ({ focused }) => (
-            <TabBarItem
-              focused={focused}
-              label="Payments"
-              activeIcon="wallet"
-              inactiveIcon="wallet-outline"
-            />
+            <TabBarItem focused={focused} label="Payments" activeIcon="wallet" inactiveIcon="wallet-outline" />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin-assign"
+        options={{
+          title: 'Assign',
+          href: isInstallationAdmin || isSuperAdmin ? undefined : null,
+          tabBarIcon: ({ focused }) => (
+            <TabBarItem focused={focused} label="Assign" activeIcon="briefcase" inactiveIcon="briefcase-outline" />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin-review"
+        options={{
+          title: 'Review',
+          href: isFinanceAdmin || isSuperAdmin ? undefined : null,
+          tabBarIcon: ({ focused }) => (
+            <TabBarItem focused={focused} label="Review" activeIcon="document-text" inactiveIcon="document-text-outline" />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin-alerts"
+        options={{
+          title: 'Alerts',
+          href: isInstallationAdmin || isFinanceAdmin || isSuperAdmin ? undefined : null,
+          tabBarIcon: ({ focused }) => (
+            <TabBarItem focused={focused} label="Alerts" activeIcon="notifications" inactiveIcon="notifications-outline" />
           ),
         }}
       />
@@ -97,7 +135,7 @@ const styles = StyleSheet.create({
   },
   tabPill: {
     width: '100%',
-    minWidth: 96,
+    minWidth: 84,
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: RADIUS.m,
