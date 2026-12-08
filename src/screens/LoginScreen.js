@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -15,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import ModernAlert from '../components/ModernAlert';
 import { authService } from '../services/api';
 import { COLORS, RADIUS, SPACING } from '../styles/theme';
 
@@ -25,28 +25,25 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
   const [focusedField, setFocusedField] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [modalState, setModalState] = useState({ visible: false, title: '', message: '' });
 
   const passwordInputRef = useRef(null);
 
   const showInfoModal = (title, message) => {
-    if (Platform.OS === 'web') {
-      window.alert(`${title}\n${message}`);
-    } else {
-      Alert.alert(title, message);
-    }
+    setModalState({ visible: true, title, message });
   };
 
   const handleLogin = async () => {
-    const trimmedPhone = phone.trim();
-    if (!trimmedPhone || !password) {
-      setErrorMessage('Please enter your phone number and password.');
+    const trimmedLogin = phone.trim();
+    if (!trimmedLogin || !password) {
+      setErrorMessage('Please enter your email or phone number and password.');
       return;
     }
 
     setErrorMessage('');
     setLoading(true);
     try {
-      const response = await authService.login(trimmedPhone, password);
+      const response = await authService.login(trimmedLogin, password);
       await AsyncStorage.setItem('token', response.data.token);
       if (onLoginSuccess) {
         onLoginSuccess();
@@ -54,7 +51,7 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
         navigation.replace('Dashboard');
       }
     } catch (_error) {
-      setErrorMessage('Invalid phone number or password. Please try again.');
+      setErrorMessage('Invalid email/phone or password. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -97,13 +94,13 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
               ) : null}
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.label}>Phone number</Text>
+                <Text style={styles.label}>Email or phone number</Text>
                 <TextInput
                   style={[
                     styles.input,
                     focusedField === 'phone' && styles.inputFocused,
                   ]}
-                  placeholder="012 345 6789"
+                  placeholder="012 345 6789 or email@amtechev.com"
                   placeholderTextColor={COLORS.textLight}
                   value={phone}
                   onChangeText={(text) => {
@@ -112,7 +109,7 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
                   }}
                   onFocus={() => setFocusedField('phone')}
                   onBlur={() => setFocusedField(null)}
-                  keyboardType="phone-pad"
+                  keyboardType="email-address"
                   autoCapitalize="none"
                   returnKeyType="next"
                   onSubmitEditing={() => passwordInputRef.current?.focus()}
@@ -201,6 +198,14 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
           </View>
         </View>
       </KeyboardAvoidingView>
+
+      <ModernAlert
+        visible={modalState.visible}
+        tone="info"
+        title={modalState.title}
+        message={modalState.message}
+        onConfirm={() => setModalState({ visible: false, title: '', message: '' })}
+      />
     </SafeAreaView>
   );
 };

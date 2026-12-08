@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Platform,
   RefreshControl,
@@ -15,7 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { authService, installerService } from '../../src/services/api';
+import ModernAlert from '../../src/components/ModernAlert';
+import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function HomeScreen() {
@@ -24,6 +24,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [alertState, setAlertState] = useState({ visible: false, title: '', message: '' });
   const router = useRouter();
 
   const loadHome = useCallback(async (isRefresh = false) => {
@@ -55,32 +56,13 @@ export default function HomeScreen() {
     loadHome(false);
   }, [loadHome]);
 
-  const handleLogout = async () => {
-    const performLogout = async () => {
-      try {
-        await authService.logout();
-      } catch (_e) {
-        // Ignore network failure during logout cleanup
-      } finally {
-        await AsyncStorage.removeItem('token');
-        router.replace('/');
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm('Log out from Installer Portal?')) {
-        await performLogout();
-      }
-      return;
-    }
-
-    Alert.alert('Log out', 'Log out from Installer Portal?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: performLogout },
-    ]);
-  };
-
   const firstName = user?.first_name || 'Installer';
+  const initials = (user?.name || 'AR')
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
   const readyLabel =
     readyToClaim === 1
       ? '1 verified job is ready for you to claim.'
@@ -99,12 +81,21 @@ export default function HomeScreen() {
                 resizeMode="contain"
               />
               <TouchableOpacity
-                onPress={handleLogout}
-                style={styles.logoutBtn}
+                onPress={() => router.push('/notifications')}
+                style={styles.iconBtn}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Log out"
+                accessibilityLabel="Notifications"
               >
-                <Ionicons name="log-out-outline" size={20} color={COLORS.textLight} />
+                <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
+                <View style={styles.bellDot} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => router.push('/profile')}
+                style={styles.avatarBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Profile"
+              >
+                <Text style={styles.avatarText}>{initials}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -146,13 +137,13 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={styles.heroCard}
                 activeOpacity={0.88}
-                onPress={() => {
-                  if (Platform.OS === 'web') {
-                    window.alert('Submit a new claim flow (Step 1–4) is coming next.');
-                  } else {
-                    Alert.alert('New Claim', 'Submit a new claim flow (Step 1–4) is coming next.');
-                  }
-                }}
+                onPress={() =>
+                  setAlertState({
+                    visible: true,
+                    title: 'Submit a New Claim',
+                    message: 'Step 1–4 claim submission flow is ready to be connected to the API.',
+                  })
+                }
               >
                 <Ionicons name="add-circle-outline" size={32} color={COLORS.white} />
                 <Text style={styles.heroTitle}>Submit a new claim</Text>
@@ -199,6 +190,13 @@ export default function HomeScreen() {
           )}
         </View>
       </View>
+      <ModernAlert
+        visible={alertState.visible}
+        tone="info"
+        title={alertState.title}
+        message={alertState.message}
+        onConfirm={() => setAlertState({ visible: false, title: '', message: '' })}
+      />
     </SafeAreaView>
   );
 }
@@ -246,11 +244,45 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerLogo: {
-    width: 112,
-    height: 29,
+    width: 108,
+    height: 28,
   },
-  logoutBtn: {
-    padding: 4,
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  bellDot: {
+    position: 'absolute',
+    top: 7,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E11D48',
+    borderWidth: 1.5,
+    borderColor: COLORS.white,
+  },
+  avatarBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#C2DEC9',
+    backgroundColor: COLORS.mint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
   centerState: {
     flex: 1,
