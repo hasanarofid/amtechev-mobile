@@ -1,15 +1,22 @@
 export const COLORS = {
-  primary: '#28A745', // Vibrant Green from logo (Website Style)
-  secondary: '#00458B', // Deep Blue from logo
-  accent: '#00A8E8', // Light Blue/Teal
-  background: '#F8F9FA',
+  primary: '#217548',
+  primaryDark: '#195B38',
+  mint: '#E6F2E9',
+  secondary: '#00458B',
+  accent: '#00A8E8',
+  background: '#F4F8F6',
+  canvas: '#E9EFEC',
   card: '#FFFFFF',
-  text: '#212529',
-  textLight: '#6C757D',
+  text: '#142F40',
+  textLight: '#566A72',
+  border: '#D5E0D9',
+  divider: '#E4ECE7',
   white: '#FFFFFF',
-  danger: '#DC3545',
-  warning: '#FFC107',
-  success: '#28A745',
+  danger: '#A03B38',
+  dangerBg: '#FCEBE9',
+  warning: '#875510',
+  warningBg: '#FFF1D6',
+  success: '#217548',
 };
 
 export const SPACING = {
@@ -18,4 +25,11 @@ export const SPACING = {
   m: 16,
   l: 24,
   xl: 32,
+};
+
+export const RADIUS = {
+  s: 8,
+  m: 10,
+  l: 12,
+  xl: 14,
 };
