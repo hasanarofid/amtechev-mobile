@@ -1,175 +1,372 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Share } from 'react-native';
-import { COLORS, SPACING } from '../../src/styles/theme';
-import { affiliateService } from '../../src/services/api';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { authService, installerService } from '../../src/services/api';
+import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
-const DashboardScreen = () => {
-  const [stats, setStats] = useState(null);
-  const [recentCommissions, setRecentCommissions] = useState([]);
-  const [affiliate, setAffiliate] = useState(null);
+export default function HomeScreen() {
+  const [user, setUser] = useState(null);
+  const [readyToClaim, setReadyToClaim] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const router = useRouter();
+
+  const loadHome = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setErrorMessage('');
+
+    try {
+      const response = await installerService.getHome();
+      setUser(response.data?.user || null);
+      setReadyToClaim(response.data?.stats?.ready_to_claim ?? 0);
+    } catch (error) {
+      if (error?.response?.status === 401) {
+        await AsyncStorage.removeItem('token');
+        router.replace('/');
+        return;
+      }
+      setErrorMessage('Unable to load your jobs right now. Pull down to retry.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [router]);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    loadHome(false);
+  }, [loadHome]);
 
-  const loadData = async () => {
-    try {
-      const response = await affiliateService.getDashboard();
-      setStats(response.data.stats);
-      setRecentCommissions(response.data.recent_commissions);
-      setAffiliate(response.data.affiliate);
-    } catch (error) {
-      console.error(error);
+  const handleLogout = async () => {
+    const performLogout = async () => {
+      try {
+        await authService.logout();
+      } catch (_e) {
+        // Ignore network failure during logout cleanup
+      } finally {
+        await AsyncStorage.removeItem('token');
+        router.replace('/');
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      if (window.confirm('Log out from Installer Portal?')) {
+        await performLogout();
+      }
+      return;
     }
+
+    Alert.alert('Log out', 'Log out from Installer Portal?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Log out', style: 'destructive', onPress: performLogout },
+    ]);
   };
 
-  const shareReferralLink = async () => {
-    if (!affiliate) return;
-    const url = `https://amtechev.com/ref/${affiliate.referral_code}`;
-    try {
-      await Share.share({
-        message: `Check out Amtech EV Chargers! Use my link: ${url}`,
-        url: url,
-      });
-    } catch (error) {
-      alert(error.message);
-    }
-  };
-
-  if (!stats) return <View style={styles.loading}><Text>Loading...</Text></View>;
+  const firstName = user?.first_name || 'Installer';
+  const readyLabel =
+    readyToClaim === 1
+      ? '1 verified job is ready for you to claim.'
+      : `${readyToClaim} verified jobs are ready for you to claim.`;
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.welcome}>Welcome back,</Text>
-        <Text style={styles.name}>{affiliate?.user?.name || 'Partner'}</Text>
-      </View>
-
-      <View style={styles.balanceCard}>
-        <Text style={styles.balanceLabel}>Available Balance</Text>
-        <Text style={styles.balanceAmount}>RM {stats.balance.toLocaleString()}</Text>
-        <TouchableOpacity style={styles.payoutButton}>
-          <Text style={styles.payoutButtonText}>Request Payout</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Ionicons name="cash-outline" size={24} color={COLORS.primary} />
-          <Text style={styles.statValue}>RM {stats.total_earnings}</Text>
-          <Text style={styles.statLabel}>Total Earned</Text>
-        </View>
-        <View style={styles.statBox}>
-          <Ionicons name="time-outline" size={24} color={COLORS.warning} />
-          <Text style={styles.statValue}>RM {stats.pending_earnings}</Text>
-          <Text style={styles.statLabel}>Pending</Text>
-        </View>
-        <View style={styles.statBox}>
-          <Ionicons name="eye-outline" size={24} color={COLORS.secondary} />
-          <Text style={styles.statValue}>{stats.total_clicks}</Text>
-          <Text style={styles.statLabel}>Clicks</Text>
-        </View>
-      </View>
-
-      <View style={styles.shareCard}>
-        <Text style={styles.sectionTitle}>Your Referral Link</Text>
-        <View style={styles.linkContainer}>
-          <Text style={styles.linkText} numberOfLines={1}>amtechev.com/ref/{affiliate?.referral_code}</Text>
-          <TouchableOpacity onPress={shareReferralLink}>
-            <Ionicons name="share-social-outline" size={24} color={COLORS.primary} />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.recentSection}>
-        <Text style={styles.sectionTitle}>Recent Commissions</Text>
-        {recentCommissions.map((item) => (
-          <View key={item.id} style={styles.commissionItem}>
-            <View>
-              <Text style={styles.commissionType}>{item.order_id ? 'Order' : 'Booking'}</Text>
-              <Text style={styles.commissionDate}>{new Date(item.created_at).toLocaleDateString()}</Text>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.viewport}>
+        <View style={styles.shell}>
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Home</Text>
+            <View style={styles.headerRight}>
+              <Image
+                source={require('../../src/assets/logo-amtech-header.png')}
+                style={styles.headerLogo}
+                resizeMode="contain"
+              />
+              <TouchableOpacity
+                onPress={handleLogout}
+                style={styles.logoutBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Log out"
+              >
+                <Ionicons name="log-out-outline" size={20} color={COLORS.textLight} />
+              </TouchableOpacity>
             </View>
-            <Text style={styles.commissionAmount}>+ RM {item.amount}</Text>
           </View>
-        ))}
-        {recentCommissions.length === 0 && <Text style={styles.emptyText}>No commissions yet.</Text>}
+
+          {loading ? (
+            <View style={styles.centerState}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
+              <Text style={styles.loadingText}>Loading your workspace...</Text>
+            </View>
+          ) : (
+            <ScrollView
+              contentContainerStyle={styles.content}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => loadHome(true)}
+                  tintColor={COLORS.primary}
+                  colors={[COLORS.primary]}
+                />
+              }
+            >
+              <View style={styles.greeting}>
+                <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
+                <Text style={styles.greetingSub}>What would you like to do?</Text>
+              </View>
+
+              {errorMessage ? (
+                <TouchableOpacity
+                  style={styles.errorBanner}
+                  onPress={() => loadHome(false)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="alert-circle" size={20} color={COLORS.danger} />
+                  <Text style={styles.errorText}>{errorMessage}</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <TouchableOpacity
+                style={styles.heroCard}
+                activeOpacity={0.88}
+                onPress={() => {
+                  if (Platform.OS === 'web') {
+                    window.alert('Submit a new claim flow (Step 1–4) is coming next.');
+                  } else {
+                    Alert.alert('New Claim', 'Submit a new claim flow (Step 1–4) is coming next.');
+                  }
+                }}
+              >
+                <Ionicons name="add-circle-outline" size={32} color={COLORS.white} />
+                <Text style={styles.heroTitle}>Submit a new claim</Text>
+                <Text style={styles.heroDesc}>
+                  Choose a job and submit your claim{'\n'}in 4 easy steps.
+                </Text>
+                <View style={styles.heroCta}>
+                  <Text style={styles.heroCtaText}>Get started</Text>
+                  <Ionicons name="chevron-forward" size={22} color={COLORS.white} />
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionCard}
+                activeOpacity={0.8}
+                onPress={() => router.push('/(tabs)/history')}
+              >
+                <Ionicons name="receipt-outline" size={26} color={COLORS.primary} />
+                <View style={styles.actionBody}>
+                  <Text style={styles.actionTitle}>Claim history</Text>
+                  <Text style={styles.actionSub}>Check your claim status</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={COLORS.textLight} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionCard}
+                activeOpacity={0.8}
+                onPress={() => router.push('/(tabs)/payments')}
+              >
+                <Ionicons name="wallet-outline" size={26} color={COLORS.primary} />
+                <View style={styles.actionBody}>
+                  <Text style={styles.actionTitle}>Payment history</Text>
+                  <Text style={styles.actionSub}>View your received payments</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={COLORS.textLight} />
+              </TouchableOpacity>
+
+              <View style={styles.infoBanner}>
+                <Ionicons name="checkmark-circle-outline" size={24} color={COLORS.primary} />
+                <Text style={styles.infoBannerText}>{readyLabel}</Text>
+              </View>
+            </ScrollView>
+          )}
+        </View>
       </View>
-    </ScrollView>
+    </SafeAreaView>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { padding: SPACING.l, paddingTop: 60 },
-  welcome: { fontSize: 16, color: COLORS.textLight },
-  name: { fontSize: 24, fontWeight: 'bold', color: COLORS.text },
-  balanceCard: {
-    margin: SPACING.m,
-    padding: SPACING.l,
-    backgroundColor: COLORS.primary,
-    borderRadius: 20,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-  },
-  balanceLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 14 },
-  balanceAmount: { color: COLORS.white, fontSize: 32, fontWeight: 'bold', marginVertical: SPACING.s },
-  payoutButton: {
-    backgroundColor: COLORS.secondary,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-    alignSelf: 'flex-start',
-    marginTop: SPACING.s,
-  },
-  payoutButtonText: { color: COLORS.white, fontWeight: 'bold' },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: SPACING.m },
-  statBox: {
+  safeArea: {
     flex: 1,
     backgroundColor: COLORS.white,
-    margin: 5,
-    padding: SPACING.m,
-    borderRadius: 15,
+  },
+  viewport: {
+    flex: 1,
+    backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
     alignItems: 'center',
-    elevation: 2,
   },
-  statValue: { fontSize: 16, fontWeight: 'bold', color: COLORS.text, marginTop: 5 },
-  statLabel: { fontSize: 12, color: COLORS.textLight },
-  shareCard: {
-    margin: SPACING.m,
-    padding: SPACING.m,
+  shell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 430,
+    backgroundColor: COLORS.background,
+    ...Platform.select({
+      web: {
+        boxShadow: '0 12px 36px rgba(20, 47, 64, 0.08)',
+      },
+    }),
+  },
+  header: {
     backgroundColor: COLORS.white,
-    borderRadius: 15,
-    elevation: 2,
-  },
-  sectionTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: SPACING.m, color: COLORS.text },
-  linkContainer: {
+    paddingHorizontal: SPACING.l,
+    paddingVertical: 18,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0F2F5',
-    padding: SPACING.m,
-    borderRadius: 10,
     justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
   },
-  linkText: { color: COLORS.textLight, flex: 1, marginRight: 10 },
-  recentSection: { padding: SPACING.m },
-  commissionItem: {
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    lineHeight: 31,
+    color: COLORS.text,
+  },
+  headerRight: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
-    padding: SPACING.m,
-    borderRadius: 12,
-    marginBottom: SPACING.s,
+    gap: 12,
   },
-  commissionType: { fontWeight: 'bold', color: COLORS.text },
-  commissionDate: { fontSize: 12, color: COLORS.textLight },
-  commissionAmount: { color: COLORS.secondary, fontWeight: 'bold' },
-  emptyText: { textAlign: 'center', color: COLORS.textLight, marginTop: 20 },
+  headerLogo: {
+    width: 112,
+    height: 29,
+  },
+  logoutBtn: {
+    padding: 4,
+  },
+  centerState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    padding: SPACING.l,
+  },
+  loadingText: {
+    fontSize: 15,
+    color: COLORS.textLight,
+    fontWeight: '500',
+  },
+  content: {
+    paddingTop: SPACING.l,
+    paddingBottom: 28,
+    paddingHorizontal: SPACING.l,
+    gap: 18,
+  },
+  greeting: {
+    gap: 4,
+  },
+  greetingTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    lineHeight: 38,
+    color: COLORS.text,
+  },
+  greetingSub: {
+    fontSize: 17,
+    fontWeight: '400',
+    lineHeight: 24,
+    color: COLORS.textLight,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.dangerBg,
+    borderRadius: RADIUS.m,
+    padding: 12,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '500',
+    color: COLORS.danger,
+  },
+  heroCard: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 16,
+    padding: 22,
+    gap: 14,
+  },
+  heroTitle: {
+    fontSize: 23,
+    fontWeight: '700',
+    lineHeight: 32,
+    color: COLORS.white,
+  },
+  heroDesc: {
+    fontSize: 16,
+    fontWeight: '400',
+    lineHeight: 23,
+    color: '#E4F1E8',
+  },
+  heroCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  heroCtaText: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.white,
+  },
+  actionCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.xl,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+  },
+  actionBody: {
+    flex: 1,
+    gap: 3,
+  },
+  actionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    lineHeight: 25,
+    color: COLORS.text,
+  },
+  actionSub: {
+    fontSize: 14,
+    fontWeight: '400',
+    lineHeight: 20,
+    color: COLORS.textLight,
+  },
+  infoBanner: {
+    backgroundColor: COLORS.mint,
+    borderRadius: RADIUS.l,
+    padding: SPACING.m,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  infoBannerText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '500',
+    lineHeight: 21,
+    color: COLORS.primary,
+  },
 });
-
-export default DashboardScreen;

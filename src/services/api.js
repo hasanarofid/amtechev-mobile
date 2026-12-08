@@ -25,4 +25,8 @@ export const authService = {
   logout: () => api.post('/v1/installer/auth/logout'),
 };
 
+export const installerService = {
+  getHome: () => api.get('/v1/installer/home'),
+};
+
 export default api;
