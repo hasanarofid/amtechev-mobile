@@ -158,7 +158,7 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={styles.heroCard}
                 activeOpacity={0.88}
-                onPress={() => router.push('/notifications')}
+                onPress={() => router.push('/claim/select-job')}
               >
                 <Ionicons name="add-circle-outline" size={32} color={COLORS.white} />
                 <Text style={styles.heroTitle}>Submit a new claim</Text>

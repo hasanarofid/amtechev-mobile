@@ -30,6 +30,13 @@ export const installerService = {
   getClaims: (params = {}) => api.get('/v1/installer/claims', { params }),
   getPayments: (params = {}) => api.get('/v1/installer/payments', { params }),
   getJobs: (params = {}) => api.get('/v1/installer/jobs', { params }),
+  getClaimableJobs: () => api.get('/v1/installer/jobs/claimable'),
+  uploadEvidence: (confirmationId, formData) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/evidences`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  submitClaim: (confirmationId, payload) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
 };
 
 export default api;
