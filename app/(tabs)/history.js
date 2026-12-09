@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,10 +12,51 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import ModernDateFilter from '../../src/components/ModernDateFilter';
+import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+
+const STATUS_META = {
+  submitted: { label: 'Submitted', bg: COLORS.warningBg, color: COLORS.warning },
+  under_review: { label: 'Under review', bg: COLORS.warningBg, color: COLORS.warning },
+  approved: { label: 'Approved', bg: '#E4EFF8', color: '#1C6090' },
+  paid: { label: 'Paid', bg: COLORS.mint, color: COLORS.primary },
+  rejected: { label: 'Action required', bg: COLORS.dangerBg, color: COLORS.danger },
+  revision_required: { label: 'Action required', bg: COLORS.dangerBg, color: COLORS.danger },
+};
 
 export default function ClaimsHistoryScreen() {
   const router = useRouter();
+  const [claims, setClaims] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
+
+  const loadClaims = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const params = {};
+      if (dateFilter.from && dateFilter.to) {
+        params.from = dateFilter.from;
+        params.to = dateFilter.to;
+      } else if (dateFilter.month) {
+        params.month = dateFilter.month;
+      }
+      const res = await installerService.getClaims(params);
+      setClaims(res.data?.claims || []);
+    } catch (_e) {
+      setClaims([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [dateFilter]);
+
+  useEffect(() => {
+    loadClaims(false);
+  }, [loadClaims]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -40,77 +83,67 @@ export default function ClaimsHistoryScreen() {
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <View style={styles.successBanner}>
-              <Text style={styles.successTitle}>✓  Claim submitted successfully</Text>
-              <Text style={styles.successSub}>Reference: CLM-0268 · 18 Jun 2026</Text>
-            </View>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => loadClaims(true)}
+                tintColor={COLORS.primary}
+                colors={[COLORS.primary]}
+              />
+            }
+          >
+            <ModernDateFilter value={dateFilter} onChange={setDateFilter} />
 
-            <View style={styles.monthSelect}>
-              <Text style={styles.monthText}>Jun 2026</Text>
-              <Ionicons name="chevron-down" size={18} color={COLORS.text} />
-            </View>
-
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.refText}>#EV-0248</Text>
-                <Text style={styles.amountText}>RM440.00</Text>
+            {loading ? (
+              <View style={styles.centerState}>
+                <ActivityIndicator size="large" color={COLORS.primary} />
               </View>
-              <Text style={styles.customerName}>Nur Aisyah</Text>
-              <View style={[styles.badge, styles.badgeAmber]}>
-                <Text style={[styles.badgeText, { color: COLORS.warning }]}>Under review</Text>
-              </View>
-              <Text style={styles.metaText}>Submitted on 18 Jun 2026</Text>
-              <View style={styles.timeline}>
-                <Text style={{ fontSize: 14, fontWeight: '500', color: COLORS.primary }}>
-                  ✓  Job verified by admin
-                </Text>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: COLORS.warning }}>
-                  ●  Awaiting Finance review
-                </Text>
-                <Text style={{ fontSize: 14, color: COLORS.textLight }}>
-                  ○  Payment after approval
+            ) : claims.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="receipt-outline" size={32} color={COLORS.textLight} />
+                <Text style={styles.emptyTitle}>No claims found</Text>
+                <Text style={styles.emptySub}>
+                  Claims you submit will appear here with real-time approval status.
                 </Text>
               </View>
-            </View>
+            ) : (
+              claims.map((claim) => {
+                const badge = STATUS_META[claim.status] || STATUS_META.submitted;
+                const refNo = claim.confirmation?.confirmation_number || claim.claim_number;
+                const customer = claim.confirmation?.customer_name || 'Customer';
+                const dateStr = claim.created_at
+                  ? new Date(claim.created_at).toLocaleDateString('en-MY', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : '';
 
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.refText}>#EV-0246</Text>
-                <Text style={styles.amountText}>RM350.00</Text>
-              </View>
-              <Text style={styles.metaText}>Tan Kok Seng · 17 Jun 2026</Text>
-              <View style={[styles.badge, styles.badgeBlue]}>
-                <Text style={[styles.badgeText, { color: '#1C6090' }]}>Approved</Text>
-              </View>
-              <Text style={styles.metaText}>Awaiting payment</Text>
-            </View>
-
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.refText}>#EV-0239</Text>
-                <Text style={styles.amountText}>RM500.00</Text>
-              </View>
-              <Text style={styles.metaText}>Siti Hajar · 14 Jun 2026</Text>
-              <View style={[styles.badge, styles.badgeGreen]}>
-                <Text style={[styles.badgeText, { color: COLORS.primary }]}>Paid</Text>
-              </View>
-              <Text style={styles.metaText}>Payment received on 14 Jun 2026</Text>
-            </View>
-
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.refText}>#EV-0237</Text>
-                <Text style={styles.amountText}>RM300.00</Text>
-              </View>
-              <Text style={styles.metaText}>Mohd Farid · 13 Jun 2026</Text>
-              <View style={[styles.badge, styles.badgeRed]}>
-                <Text style={[styles.badgeText, { color: COLORS.danger }]}>Action required</Text>
-              </View>
-              <Text style={{ fontSize: 14, fontWeight: '500', color: COLORS.danger }}>
-                Receipt is unclear. Please upload it again.
-              </Text>
-            </View>
+                return (
+                  <View key={claim.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.refText}>#{refNo}</Text>
+                      <Text style={styles.amountText}>
+                        RM{Number(claim.total_amount || 0).toFixed(2)}
+                      </Text>
+                    </View>
+                    <Text style={styles.customerName}>{customer}</Text>
+                    <View style={[styles.badge, { backgroundColor: badge.bg }]}>
+                      <Text style={[styles.badgeText, { color: badge.color }]}>{badge.label}</Text>
+                    </View>
+                    {dateStr ? <Text style={styles.metaText}>Submitted on {dateStr}</Text> : null}
+                    {claim.rejection_reason ? (
+                      <Text style={{ fontSize: 13, color: COLORS.danger, fontWeight: '500' }}>
+                        {claim.rejection_reason}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })
+            )}
           </ScrollView>
         </View>
       </View>
@@ -172,25 +205,18 @@ const styles = StyleSheet.create({
   },
   avatarText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
   content: { padding: SPACING.l, gap: 16 },
-  successBanner: {
-    backgroundColor: COLORS.mint,
-    borderRadius: RADIUS.l,
-    padding: 16,
-    gap: 4,
-  },
-  successTitle: { fontSize: 16, fontWeight: '700', color: COLORS.primary },
-  successSub: { fontSize: 14, color: COLORS.primary },
-  monthSelect: {
+  centerState: { paddingVertical: 40, alignItems: 'center' },
+  emptyCard: {
     backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.m,
-    padding: 14,
-    flexDirection: 'row',
+    borderRadius: RADIUS.xl,
+    padding: 28,
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
   },
-  monthText: { fontSize: 16, fontWeight: '600', color: COLORS.text },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  emptySub: { fontSize: 14, color: COLORS.textLight, textAlign: 'center', lineHeight: 20 },
   card: {
     backgroundColor: COLORS.white,
     borderRadius: RADIUS.xl,
@@ -205,16 +231,5 @@ const styles = StyleSheet.create({
   customerName: { fontSize: 17, fontWeight: '600', color: COLORS.text },
   metaText: { fontSize: 14, color: COLORS.textLight },
   badge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
-  badgeAmber: { backgroundColor: COLORS.warningBg },
-  badgeBlue: { backgroundColor: '#E4EFF8' },
-  badgeGreen: { backgroundColor: COLORS.mint },
-  badgeRed: { backgroundColor: COLORS.dangerBg },
   badgeText: { fontSize: 12, fontWeight: '600' },
-  timeline: {
-    backgroundColor: COLORS.background,
-    borderRadius: RADIUS.s,
-    padding: 12,
-    gap: 8,
-    marginTop: 4,
-  },
 });

@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,17 +13,46 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
+import ModernDateFilter from '../../src/components/ModernDateFilter';
+import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
-
-const PAYMENTS = [
-  { id: '#EV-0239', customer: 'Siti Hajar', amount: 'RM500.00', date: '14 Jun 2026', ref: 'PAY-0614-012' },
-  { id: '#EV-0228', customer: 'Daniel Lee', amount: 'RM350.00', date: '07 Jun 2026', ref: 'PAY-0607-009' },
-  { id: '#EV-0216', customer: 'Azlan Ismail', amount: 'RM300.00', date: '02 Jun 2026', ref: 'PAY-0602-005' },
-];
 
 export default function PaymentsScreen() {
   const router = useRouter();
+  const [payments, setPayments] = useState([]);
+  const [totalReceived, setTotalReceived] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
   const [proofModal, setProofModal] = useState({ visible: false, title: '', message: '' });
+
+  const loadPayments = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const params = {};
+      if (dateFilter.from && dateFilter.to) {
+        params.from = dateFilter.from;
+        params.to = dateFilter.to;
+      } else if (dateFilter.month) {
+        params.month = dateFilter.month;
+      }
+      const res = await installerService.getPayments(params);
+      setPayments(res.data?.payments || []);
+      setTotalReceived(Number(res.data?.total_received || 0));
+    } catch (_e) {
+      setPayments([]);
+      setTotalReceived(0);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [dateFilter]);
+
+  useEffect(() => {
+    loadPayments(false);
+  }, [loadPayments]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -48,49 +79,91 @@ export default function PaymentsScreen() {
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={() => loadPayments(true)}
+                tintColor={COLORS.primary}
+                colors={[COLORS.primary]}
+              />
+            }
+          >
             <View style={styles.heroCard}>
-              <Text style={styles.heroKicker}>TOTAL RECEIVED · JUN 2026</Text>
-              <Text style={styles.heroAmount}>RM1,150.00</Text>
-              <Text style={styles.heroSub}>3 payments received</Text>
+              <Text style={styles.heroKicker}>TOTAL RECEIVED</Text>
+              <Text style={styles.heroAmount}>RM{totalReceived.toFixed(2)}</Text>
+              <Text style={styles.heroSub}>
+                {payments.length} {payments.length === 1 ? 'payment' : 'payments'} received
+              </Text>
             </View>
 
-            <View style={styles.monthSelect}>
-              <Text style={styles.monthText}>Jun 2026</Text>
-              <Ionicons name="chevron-down" size={18} color={COLORS.text} />
-            </View>
+            <ModernDateFilter value={dateFilter} onChange={setDateFilter} />
 
             <Text style={styles.sectionTitle}>Payments received</Text>
 
-            {PAYMENTS.map((item) => (
-              <View key={item.ref} style={styles.card}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.amount}>{item.amount}</Text>
-                  <View style={styles.badgeGreen}>
-                    <Text style={styles.badgeGreenText}>Paid</Text>
-                  </View>
-                </View>
-                <Text style={styles.jobTitle}>
-                  {item.id} · {item.customer}
-                </Text>
-                <Text style={styles.metaText}>{item.date} · Bank transfer</Text>
-                <Text style={styles.refMeta}>Reference: {item.ref}</Text>
-                <TouchableOpacity
-                  style={styles.proofBtn}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    setProofModal({
-                      visible: true,
-                      title: `Payment Proof · ${item.amount}`,
-                      message: `${item.id} (${item.customer})\nReference: ${item.ref}\nBank Transfer Slip · Verified by Finance`,
-                    })
-                  }
-                >
-                  <Text style={styles.proofText}>View payment proof</Text>
-                  <Ionicons name="arrow-forward" size={16} color={COLORS.primary} />
-                </TouchableOpacity>
+            {loading ? (
+              <View style={styles.centerState}>
+                <ActivityIndicator size="large" color={COLORS.primary} />
               </View>
-            ))}
+            ) : payments.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="wallet-outline" size={32} color={COLORS.textLight} />
+                <Text style={styles.emptyTitle}>No payments yet</Text>
+                <Text style={styles.emptySub}>
+                  Approved claims paid by Finance will appear here.
+                </Text>
+              </View>
+            ) : (
+              payments.map((item) => {
+                const refNo = item.confirmation?.confirmation_number || item.claim_number;
+                const customer = item.confirmation?.customer_name || 'Customer';
+                const paidDate = item.paid_at
+                  ? new Date(item.paid_at).toLocaleDateString('en-MY', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : '';
+
+                return (
+                  <View key={item.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.amount}>
+                        RM{Number(item.total_amount || 0).toFixed(2)}
+                      </Text>
+                      <View style={styles.badgeGreen}>
+                        <Text style={styles.badgeGreenText}>Paid</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.jobTitle}>
+                      #{refNo} · {customer}
+                    </Text>
+                    <Text style={styles.metaText}>{paidDate} · Bank transfer</Text>
+                    {item.payment_reference ? (
+                      <Text style={styles.refMeta}>Reference: {item.payment_reference}</Text>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.proofBtn}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        setProofModal({
+                          visible: true,
+                          title: `Payment Proof · RM${Number(item.total_amount || 0).toFixed(2)}`,
+                          message: `#${refNo} (${customer})\nReference: ${
+                            item.payment_reference || '-'
+                          }\nVerified by Finance`,
+                        })
+                      }
+                    >
+                      <Text style={styles.proofText}>View payment proof</Text>
+                      <Ionicons name="arrow-forward" size={16} color={COLORS.primary} />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })
+            )}
 
             <Text style={styles.footerNote}>
               Payments are recorded by Finance. Contact admin if a payment is missing.
@@ -173,18 +246,19 @@ const styles = StyleSheet.create({
   heroKicker: { fontSize: 12, fontWeight: '700', color: '#E4F1E8' },
   heroAmount: { fontSize: 32, fontWeight: '700', color: COLORS.white },
   heroSub: { fontSize: 15, color: '#E4F1E8' },
-  monthSelect: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.m,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  monthText: { fontSize: 16, fontWeight: '600', color: COLORS.text },
   sectionTitle: { fontSize: 20, fontWeight: '700', color: COLORS.text },
+  centerState: { paddingVertical: 40, alignItems: 'center' },
+  emptyCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.xl,
+    padding: 28,
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+  },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  emptySub: { fontSize: 14, color: COLORS.textLight, textAlign: 'center', lineHeight: 20 },
   card: {
     backgroundColor: COLORS.white,
     borderRadius: RADIUS.xl,

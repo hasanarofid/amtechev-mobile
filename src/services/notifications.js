@@ -37,7 +37,7 @@ export async function setupAppPermissionsAndPush() {
     try {
       await Notifications.setNotificationChannelAsync('amtechev-alerts', {
         name: 'AMTECH EV Job Alerts',
-        importance: Notifications.AndroidImportance.MAX,
+        importance: 5, // AndroidImportance.MAX
         vibrationPattern: [0, 250, 250, 250],
         sound: 'notification.wav',
       });

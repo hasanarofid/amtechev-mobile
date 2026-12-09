@@ -27,6 +27,9 @@ export const authService = {
 
 export const installerService = {
   getHome: () => api.get('/v1/installer/home'),
+  getClaims: (params = {}) => api.get('/v1/installer/claims', { params }),
+  getPayments: (params = {}) => api.get('/v1/installer/payments', { params }),
+  getJobs: (params = {}) => api.get('/v1/installer/jobs', { params }),
 };
 
 export default api;
