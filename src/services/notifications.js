@@ -1,0 +1,58 @@
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as Location from 'expo-location';
+import * as Device from 'expo-device';
+import api from './api';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
+
+export async function setupAppPermissionsAndPush() {
+  if (Platform.OS === 'web') return;
+
+  // 1. Location permission for Tracking Maps
+  try {
+    await Location.requestForegroundPermissionsAsync();
+  } catch {
+    // ignore if unavailable
+  }
+
+  // 2. Notification permission + custom sound channel
+  if (!Device.isDevice) return;
+
+  const { status: existingStatus } = await Notifications.getPermissionsAsync();
+  let finalStatus = existingStatus;
+  if (existingStatus !== 'granted') {
+    const { status } = await Notifications.requestPermissionsAsync();
+    finalStatus = status;
+  }
+  if (finalStatus !== 'granted') return;
+
+  if (Platform.OS === 'android') {
+    try {
+      await Notifications.setNotificationChannelAsync('amtechev-alerts', {
+        name: 'AMTECH EV Job Alerts',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        sound: 'notification.wav',
+      });
+    } catch {
+      // Custom sound channel requires a development/production build (not Expo Go)
+    }
+  }
+
+  try {
+    const tokenRes = await Notifications.getDevicePushTokenAsync();
+    if (tokenRes?.data) {
+      await api.post('/v1/installer/fcm-token', { fcm_token: tokenRes.data });
+    }
+  } catch {
+    // ignore if not logged in yet
+  }
+}
+

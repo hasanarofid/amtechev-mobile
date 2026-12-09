@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,7 @@ function TabBarItem({ focused, label, activeIcon, inactiveIcon }) {
 }
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
   const [role, setRole] = useState('installer');
 
   useEffect(() => {
@@ -45,7 +47,13 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: false,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [
+          styles.tabBar,
+          {
+            paddingBottom: Math.max(insets.bottom, 10),
+            height: 64 + Math.max(insets.bottom, 10),
+          },
+        ],
         tabBarItemStyle: styles.tabBarItem,
       }}
     >

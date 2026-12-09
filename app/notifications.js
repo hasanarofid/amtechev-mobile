@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
@@ -10,34 +11,37 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import api from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 
 export default function NotificationsScreen() {
   const router = useRouter();
-  const [jobAccepted, setJobAccepted] = useState(false);
-  const [showPushBanner, setShowPushBanner] = useState(false);
+  const [jobs, setJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await api.get('/v1/installer/notifications');
+        if (mounted) {
+          setJobs(res.data?.data || []);
+        }
+      } catch {
+        if (mounted) setJobs([]);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.viewport}>
         <View style={styles.shell}>
-          {showPushBanner ? (
-            <TouchableOpacity
-              style={styles.pushBanner}
-              activeOpacity={0.9}
-              onPress={() => setShowPushBanner(false)}
-            >
-              <View style={styles.pushHead}>
-                <Text style={styles.pushTag}>FIREBASE PUSH · AMTECH EV</Text>
-                <Text style={styles.pushTag}>NOW</Text>
-              </View>
-              <Text style={styles.pushTitle}>New Job Assigned (#EV-0249)</Text>
-              <Text style={styles.pushBody}>
-                Faridah Hassan · Bandar Utama · 19 Jun 2026. Tap to dismiss.
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
           <View style={styles.header}>
             <TouchableOpacity
               onPress={() => router.back()}
@@ -50,67 +54,52 @@ export default function NotificationsScreen() {
           </View>
 
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <TouchableOpacity
-              style={styles.outlineBtn}
-              activeOpacity={0.85}
-              onPress={() => setShowPushBanner(true)}
-            >
-              <Ionicons name="notifications-outline" size={20} color={COLORS.primary} />
-              <Text style={styles.outlineBtnText}>Simulate Firebase Push Pop-up</Text>
-            </TouchableOpacity>
-
-            <View style={[styles.card, styles.cardUnread]}>
-              <View style={styles.rowBetween}>
-                <View style={[styles.badge, jobAccepted ? styles.badgeGreen : styles.badgeAmber]}>
-                  <Text style={[styles.badgeText, { color: jobAccepted ? COLORS.primary : COLORS.warning }]}>
-                    {jobAccepted ? 'Accepted · In Progress' : 'New Job · Pending Accept'}
+            {loading ? (
+              <View style={styles.centerBox}>
+                <ActivityIndicator size="large" color={COLORS.primary} />
+                <Text style={styles.emptySub}>Loading notifications...</Text>
+              </View>
+            ) : jobs.length === 0 ? (
+              <View style={styles.centerBox}>
+                <Ionicons name="notifications-off-outline" size={36} color={COLORS.muted} />
+                <Text style={styles.emptyTitle}>No notifications yet</Text>
+                <Text style={styles.emptySub}>Assigned installation jobs will appear here.</Text>
+              </View>
+            ) : (
+              jobs.map((job) => (
+                <TouchableOpacity
+                  key={job.id}
+                  style={[styles.card, !job.is_read && styles.cardUnread]}
+                  activeOpacity={0.85}
+                  onPress={async () => {
+                    if (!job.is_read) {
+                      setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, is_read: true } : j)));
+                      api.post(`/v1/installer/notifications/${job.id}/read`).catch(() => {});
+                    }
+                    router.push({ pathname: '/notification-detail', params: { id: job.id } });
+                  }}
+                >
+                  <View style={styles.rowBetween}>
+                    <View style={styles.badge}>
+                      <Text style={styles.badgeText}>
+                        {!job.is_read ? 'NEW · ' : ''}
+                        {job.operational_status ? job.operational_status.toUpperCase() : 'ASSIGNED'}
+                      </Text>
+                    </View>
+                    <Text style={styles.timeText}>
+                      {job.installation_date ? String(job.installation_date).slice(0, 10) : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.cardTitle}>
+                    #{job.reference_number} · {job.customer_name}
                   </Text>
-                </View>
-                <Text style={styles.timeText}>Just now</Text>
-              </View>
-              <Text style={styles.cardTitle}>#EV-0249 · Faridah Hassan</Text>
-              <Text style={styles.cardSub}>Bandar Utama, PJ · 19 Jun 2026</Text>
-              <TouchableOpacity
-                style={[styles.primaryBtn, jobAccepted && styles.primaryBtnDone]}
-                disabled={jobAccepted}
-                onPress={() => setJobAccepted(true)}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.primaryBtnText}>
-                  {jobAccepted ? '✓ Job Accepted' : 'Accept Job'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={styles.card}
-              activeOpacity={0.8}
-              onPress={() => router.push('/(tabs)/history')}
-            >
-              <View style={styles.rowBetween}>
-                <View style={[styles.badge, styles.badgeRed]}>
-                  <Text style={[styles.badgeText, { color: COLORS.danger }]}>Action required</Text>
-                </View>
-                <Text style={styles.timeText}>1h ago</Text>
-              </View>
-              <Text style={styles.cardTitle}>#EV-0237 · Receipt unclear</Text>
-              <Text style={styles.cardSub}>Tap to view claim status &amp; re-upload receipt.</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.card}
-              activeOpacity={0.8}
-              onPress={() => router.push('/(tabs)/payments')}
-            >
-              <View style={styles.rowBetween}>
-                <View style={[styles.badge, styles.badgeGreen]}>
-                  <Text style={[styles.badgeText, { color: COLORS.primary }]}>Payment received</Text>
-                </View>
-                <Text style={styles.timeText}>Yesterday</Text>
-              </View>
-              <Text style={styles.cardTitle}>RM500.00 paid · #EV-0239</Text>
-              <Text style={styles.cardSub}>Reference: PAY-0614-012</Text>
-            </TouchableOpacity>
+                  <Text style={styles.cardSub} numberOfLines={2}>
+                    {job.installation_address}
+                  </Text>
+                  <Text style={styles.tapHint}>Tap to view job details →</Text>
+                </TouchableOpacity>
+              ))
+            )}
           </ScrollView>
         </View>
       </View>
@@ -119,86 +108,81 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: COLORS.white },
-  viewport: {
-    flex: 1,
-    backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
-    alignItems: 'center',
-  },
+  safeArea: { flex: 1, backgroundColor: '#EEF2F5' },
+  viewport: { flex: 1, alignItems: 'center' },
   shell: {
     flex: 1,
     width: '100%',
-    maxWidth: 430,
+    maxWidth: Platform.OS === 'web' ? 430 : '100%',
     backgroundColor: COLORS.background,
-    position: 'relative',
   },
-  pushBanner: {
-    position: 'absolute',
-    top: 12,
-    left: 14,
-    right: 14,
-    zIndex: 20,
-    backgroundColor: COLORS.text,
-    borderRadius: 16,
-    padding: 14,
-    gap: 4,
-  },
-  pushHead: { flexDirection: 'row', justifyContent: 'space-between' },
-  pushTag: { fontSize: 11, fontWeight: '700', color: '#8EE0AD' },
-  pushTitle: { fontSize: 15, fontWeight: '700', color: COLORS.white },
-  pushBody: { fontSize: 13, color: '#DCE7EC', lineHeight: 18 },
   header: {
-    backgroundColor: COLORS.white,
-    paddingHorizontal: SPACING.l,
-    paddingVertical: 18,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.divider,
+    borderBottomColor: COLORS.border,
   },
-  backBtn: { padding: 2 },
-  headerTitle: { fontSize: 22, fontWeight: '700', color: COLORS.text },
-  content: { padding: SPACING.l, gap: 16 },
-  outlineBtn: {
-    minHeight: 50,
-    borderRadius: RADIUS.l,
-    borderWidth: 1,
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.white,
-    flexDirection: 'row',
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
   },
-  outlineBtnText: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
+  headerTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  content: { padding: SPACING.lg, gap: 12 },
+  centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
+  emptySub: { fontSize: 13, color: COLORS.muted, textAlign: 'center' },
   card: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.xl,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
     padding: 16,
     borderWidth: 1,
-    borderColor: COLORS.divider,
-    gap: 8,
+    borderColor: COLORS.border,
+    gap: 6,
   },
   cardUnread: { borderLeftWidth: 4, borderLeftColor: COLORS.primary },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
-  badgeAmber: { backgroundColor: COLORS.warningBg },
-  badgeGreen: { backgroundColor: COLORS.mint },
-  badgeRed: { backgroundColor: COLORS.dangerBg },
-  badgeText: { fontSize: 12, fontWeight: '600' },
-  timeText: { fontSize: 12, color: COLORS.textLight },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  cardSub: { fontSize: 14, color: COLORS.textLight },
+  badge: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  badgeText: { fontSize: 11, fontWeight: '700', color: COLORS.primary },
+  timeText: { fontSize: 12, color: COLORS.muted, fontWeight: '600' },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginTop: 2 },
+  cardSub: { fontSize: 13, color: COLORS.muted },
+  tapHint: { fontSize: 12, fontWeight: '700', color: COLORS.primary, marginTop: 4 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    gap: 16,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  detailList: { gap: 10 },
+  detailRow: { gap: 2 },
+  detailLabel: { fontSize: 12, fontWeight: '700', color: COLORS.muted },
+  detailValue: { fontSize: 14, fontWeight: '600', color: COLORS.text },
   primaryBtn: {
-    minHeight: 46,
-    borderRadius: RADIUS.l,
+    height: 50,
+    borderRadius: 12,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
   },
-  primaryBtnDone: { opacity: 0.7 },
-  primaryBtnText: { fontSize: 15, fontWeight: '600', color: COLORS.white },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
 });

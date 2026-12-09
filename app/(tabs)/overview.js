@@ -13,7 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import api from '../../src/services/api';
 import ModernAlert from '../../src/components/ModernAlert';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
@@ -26,6 +27,22 @@ export default function HomeScreen() {
   const [errorMessage, setErrorMessage] = useState('');
   const [alertState, setAlertState] = useState({ visible: false, title: '', message: '' });
   const router = useRouter();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      let active = true;
+      api
+        .get('/v1/installer/notifications')
+        .then((res) => {
+          if (active) setUnreadCount(Number(res.data?.unread_count || 0));
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   const loadHome = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -87,7 +104,11 @@ export default function HomeScreen() {
                 accessibilityLabel="Notifications"
               >
                 <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
-                <View style={styles.bellDot} />
+                {unreadCount > 0 ? (
+                  <View style={styles.bellBadge}>
+                    <Text style={styles.bellBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+                  </View>
+                ) : null}
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push('/profile')}
@@ -267,7 +288,23 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: '#E11D48',
     borderWidth: 1.5,
-    borderColor: COLORS.white,
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
   },
   avatarBtn: {
     width: 36,
