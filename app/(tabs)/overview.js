@@ -158,13 +158,7 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={styles.heroCard}
                 activeOpacity={0.88}
-                onPress={() =>
-                  setAlertState({
-                    visible: true,
-                    title: 'Submit a New Claim',
-                    message: 'Step 1–4 claim submission flow is ready to be connected to the API.',
-                  })
-                }
+                onPress={() => router.push('/notifications')}
               >
                 <Ionicons name="add-circle-outline" size={32} color={COLORS.white} />
                 <Text style={styles.heroTitle}>Submit a new claim</Text>
