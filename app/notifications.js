@@ -18,6 +18,7 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'read'
 
   useEffect(() => {
     let mounted = true;
@@ -53,6 +54,27 @@ export default function NotificationsScreen() {
             <Text style={styles.headerTitle}>Notifications</Text>
           </View>
 
+          <View style={styles.filterRow}>
+            {[
+              { key: 'all', label: `All (${jobs.length})` },
+              { key: 'unread', label: `Unread (${jobs.filter((j) => !j.is_read).length})` },
+              { key: 'read', label: `Read (${jobs.filter((j) => j.is_read).length})` },
+            ].map((tab) => {
+              const active = filter === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[styles.filterBtn, active && styles.filterBtnActive]}
+                  onPress={() => setFilter(tab.key)}
+                >
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             {loading ? (
               <View style={styles.centerBox}>
@@ -66,7 +88,9 @@ export default function NotificationsScreen() {
                 <Text style={styles.emptySub}>Assigned installation jobs will appear here.</Text>
               </View>
             ) : (
-              jobs.map((job) => (
+              jobs
+                .filter((job) => (filter === 'unread' ? !job.is_read : filter === 'read' ? job.is_read : true))
+                .map((job) => (
                 <TouchableOpacity
                   key={job.id}
                   style={[styles.card, !job.is_read && styles.cardUnread]}
@@ -135,6 +159,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 10,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  filterBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+  },
+  filterBtnActive: {
+    backgroundColor: COLORS.primary,
+  },
+  filterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.muted,
+  },
+  filterTextActive: {
+    color: '#FFFFFF',
+  },
   content: { padding: SPACING.lg, gap: 12 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
