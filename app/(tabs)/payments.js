@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
 import ModernDateFilter from '../../src/components/ModernDateFilter';
 import { installerService } from '../../src/services/api';
@@ -52,6 +53,20 @@ export default function PaymentsScreen() {
 
   useEffect(() => {
     loadPayments(false);
+  }, [loadPayments]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadPayments(true);
+    }, [loadPayments])
+  );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const sub = Notifications.addNotificationReceivedListener(() => {
+      loadPayments(true);
+    });
+    return () => sub.remove();
   }, [loadPayments]);
 
   return (

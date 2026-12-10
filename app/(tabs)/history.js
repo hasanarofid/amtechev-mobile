@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { useFocusEffect, useRouter } from 'expo-router';
 import ModernDateFilter from '../../src/components/ModernDateFilter';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
@@ -56,6 +57,20 @@ export default function ClaimsHistoryScreen() {
 
   useEffect(() => {
     loadClaims(false);
+  }, [loadClaims]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadClaims(true);
+    }, [loadClaims])
+  );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const sub = Notifications.addNotificationReceivedListener(() => {
+      loadClaims(true);
+    });
+    return () => sub.remove();
   }, [loadClaims]);
 
   return (

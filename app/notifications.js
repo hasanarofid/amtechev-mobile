@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -10,34 +10,49 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { useFocusEffect, useRouter } from 'expo-router';
 import api from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
+
+const TYPE_BADGE = {
+  job: { label: 'JOB', bg: '#E4EFF8', color: '#1C6090' },
+  claim: { label: 'CLAIM', bg: COLORS.warningBg, color: COLORS.warning },
+  payment: { label: 'PAYMENT', bg: COLORS.mint, color: COLORS.primary },
+};
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'read'
+  const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'job' | 'claim' | 'payment'
+
+  const fetchNotifications = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setLoading(true);
+    try {
+      const res = await api.get('/v1/installer/notifications');
+      setJobs(res.data?.data || []);
+    } catch {
+      setJobs([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchNotifications(false);
+    }, [fetchNotifications])
+  );
 
   useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const res = await api.get('/v1/installer/notifications');
-        if (mounted) {
-          setJobs(res.data?.data || []);
-        }
-      } catch {
-        if (mounted) setJobs([]);
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    fetchNotifications(true);
+    if (Platform.OS === 'web') return undefined;
+    const sub = Notifications.addNotificationReceivedListener(() => {
+      fetchNotifications(false);
+    });
+    return () => sub.remove();
+  }, [fetchNotifications]);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -54,11 +69,13 @@ export default function NotificationsScreen() {
             <Text style={styles.headerTitle}>Notifications</Text>
           </View>
 
-          <View style={styles.filterRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.filterRow}>
             {[
               { key: 'all', label: `All (${jobs.length})` },
               { key: 'unread', label: `Unread (${jobs.filter((j) => !j.is_read).length})` },
-              { key: 'read', label: `Read (${jobs.filter((j) => j.is_read).length})` },
+              { key: 'job', label: `Jobs (${jobs.filter((j) => (j.notification_type || 'job') === 'job').length})` },
+              { key: 'claim', label: `Claims (${jobs.filter((j) => j.notification_type === 'claim').length})` },
+              { key: 'payment', label: `Payments (${jobs.filter((j) => j.notification_type === 'payment').length})` },
             ].map((tab) => {
               const active = filter === tab.key;
               return (
@@ -73,7 +90,7 @@ export default function NotificationsScreen() {
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </ScrollView>
 
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             {loading ? (
@@ -89,13 +106,29 @@ export default function NotificationsScreen() {
               </View>
             ) : (
               jobs
-                .filter((job) => (filter === 'unread' ? !job.is_read : filter === 'read' ? job.is_read : true))
-                .map((job) => (
+                .filter((job) => {
+                  const nType = job.notification_type || 'job';
+                  if (filter === 'unread') return !job.is_read;
+                  if (filter === 'job' || filter === 'claim' || filter === 'payment') return nType === filter;
+                  return true;
+                })
+                .map((job) => {
+                  const nType = job.notification_type || 'job';
+                  const typeMeta = TYPE_BADGE[nType] || TYPE_BADGE.job;
+                  return (
                 <TouchableOpacity
-                  key={job.id}
+                  key={`${nType}-${job.claim_id || job.id}`}
                   style={[styles.card, !job.is_read && styles.cardUnread]}
                   activeOpacity={0.85}
                   onPress={async () => {
+                    if (nType === 'claim') {
+                      router.push('/(tabs)/history');
+                      return;
+                    }
+                    if (nType === 'payment') {
+                      router.push('/(tabs)/payments');
+                      return;
+                    }
                     if (!job.is_read) {
                       setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, is_read: true } : j)));
                       api.post(`/v1/installer/notifications/${job.id}/read`).catch(() => {});
@@ -104,11 +137,18 @@ export default function NotificationsScreen() {
                   }}
                 >
                   <View style={styles.rowBetween}>
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>
-                        {!job.is_read ? 'NEW · ' : ''}
-                        {job.operational_status ? job.operational_status.toUpperCase() : 'ASSIGNED'}
-                      </Text>
+                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                      <View style={[styles.badge, { backgroundColor: typeMeta.bg }]}>
+                        <Text style={[styles.badgeText, { color: typeMeta.color }]}>
+                          {typeMeta.label}
+                        </Text>
+                      </View>
+                      <View style={styles.badge}>
+                        <Text style={styles.badgeText}>
+                          {!job.is_read ? 'NEW · ' : ''}
+                          {job.operational_status ? job.operational_status.toUpperCase() : 'ASSIGNED'}
+                        </Text>
+                      </View>
                     </View>
                     <Text style={styles.timeText}>
                       {job.installation_date ? String(job.installation_date).slice(0, 10) : ''}
@@ -122,7 +162,8 @@ export default function NotificationsScreen() {
                   </Text>
                   <Text style={styles.tapHint}>Tap to view job details →</Text>
                 </TouchableOpacity>
-              ))
+                  );
+                })
             )}
           </ScrollView>
         </View>
