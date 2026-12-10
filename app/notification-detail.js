@@ -266,7 +266,7 @@ export default function NotificationDetailScreen() {
         tone={alertState.tone}
         title={alertState.title}
         message={alertState.message}
-        onClose={() => setAlertState((prev) => ({ ...prev, visible: false }))}
+        onConfirm={() => setAlertState((prev) => ({ ...prev, visible: false }))}
       />
     </SafeAreaView>
   );
