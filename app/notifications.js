@@ -69,28 +69,35 @@ export default function NotificationsScreen() {
             <Text style={styles.headerTitle}>Notifications</Text>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.filterRow}>
-            {[
-              { key: 'all', label: `All (${jobs.length})` },
-              { key: 'unread', label: `Unread (${jobs.filter((j) => !j.is_read).length})` },
-              { key: 'job', label: `Jobs (${jobs.filter((j) => (j.notification_type || 'job') === 'job').length})` },
-              { key: 'claim', label: `Claims (${jobs.filter((j) => j.notification_type === 'claim').length})` },
-              { key: 'payment', label: `Payments (${jobs.filter((j) => j.notification_type === 'payment').length})` },
-            ].map((tab) => {
-              const active = filter === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[styles.filterBtn, active && styles.filterBtnActive]}
-                  onPress={() => setFilter(tab.key)}
-                >
-                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          <View style={styles.filterBar}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterRow}
+            >
+              {[
+                { key: 'all', label: `All (${jobs.length})` },
+                { key: 'unread', label: `Unread (${jobs.filter((j) => !j.is_read).length})` },
+                { key: 'job', label: `Jobs (${jobs.filter((j) => (j.notification_type || 'job') === 'job').length})` },
+                { key: 'claim', label: `Claims (${jobs.filter((j) => j.notification_type === 'claim').length})` },
+                { key: 'payment', label: `Payments (${jobs.filter((j) => j.notification_type === 'payment').length})` },
+              ].map((tab) => {
+                const active = filter === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    style={[styles.filterBtn, active && styles.filterBtnActive]}
+                    onPress={() => setFilter(tab.key)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
 
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             {loading ? (
@@ -173,84 +180,97 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#EEF2F5' },
-  viewport: { flex: 1, alignItems: 'center' },
+  safeArea: { flex: 1, backgroundColor: COLORS.white },
+  viewport: {
+    flex: 1,
+    backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
+    alignItems: 'center',
+  },
   shell: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 430 : '100%',
+    maxWidth: 430,
     backgroundColor: COLORS.background,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md,
-    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.l,
+    paddingVertical: 16,
+    backgroundColor: COLORS.white,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: COLORS.divider,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: COLORS.text },
+  filterBar: {
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
   filterRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 10,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    paddingHorizontal: SPACING.l,
+    paddingVertical: 12,
   },
   filterBtn: {
-    flex: 1,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    borderRadius: 999,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   filterBtnActive: {
     backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
   },
   filterText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.muted,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.textLight,
   },
   filterTextActive: {
-    color: '#FFFFFF',
+    color: COLORS.white,
   },
-  content: { padding: SPACING.lg, gap: 12 },
+  content: { padding: SPACING.l, gap: 14 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 8 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  emptySub: { fontSize: 13, color: COLORS.muted, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: COLORS.textLight, textAlign: 'center' },
   card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.xl,
     padding: 16,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: COLORS.divider,
     gap: 6,
   },
   cardUnread: { borderLeftWidth: 4, borderLeftColor: COLORS.primary },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   badge: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: COLORS.mint,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
   },
   badgeText: { fontSize: 11, fontWeight: '700', color: COLORS.primary },
-  timeText: { fontSize: 12, color: COLORS.muted, fontWeight: '600' },
-  cardTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text, marginTop: 2 },
-  cardSub: { fontSize: 13, color: COLORS.muted },
+  timeText: { fontSize: 12, color: COLORS.textLight, fontWeight: '600' },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginTop: 2 },
+  cardSub: { fontSize: 13, color: COLORS.textLight, lineHeight: 19 },
   tapHint: { fontSize: 12, fontWeight: '700', color: COLORS.primary, marginTop: 4 },
   modalOverlay: {
     flex: 1,
