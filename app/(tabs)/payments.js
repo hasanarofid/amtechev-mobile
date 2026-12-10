@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
+  Linking,
+  Modal,
   Platform,
   RefreshControl,
   ScrollView,
@@ -10,10 +13,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
-import ModernAlert from '../../src/components/ModernAlert';
 import ModernDateFilter from '../../src/components/ModernDateFilter';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
@@ -25,7 +28,29 @@ export default function PaymentsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
-  const [proofModal, setProofModal] = useState({ visible: false, title: '', message: '' });
+  const [selectedProof, setSelectedProof] = useState(null);
+  const [initials, setInitials] = useState('AR');
+
+  useEffect(() => {
+    AsyncStorage.getItem('user').then((raw) => {
+      if (!raw) return;
+      try {
+        const u = JSON.parse(raw);
+        if (u?.name) {
+          setInitials(
+            u.name
+              .split(' ')
+              .map((p) => p[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase()
+          );
+        }
+      } catch (_e) {
+        // Ignore parse error
+      }
+    });
+  }, []);
 
   const loadPayments = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -69,6 +94,8 @@ export default function PaymentsScreen() {
     return () => sub.remove();
   }, [loadPayments]);
 
+  const isPdf = (url) => typeof url === 'string' && url.toLowerCase().endsWith('.pdf');
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.viewport}>
@@ -82,14 +109,13 @@ export default function PaymentsScreen() {
                 accessibilityLabel="Notifications"
               >
                 <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
-                <View style={styles.bellDot} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push('/profile')}
                 style={styles.avatarBtn}
                 accessibilityLabel="Profile"
               >
-                <Text style={styles.avatarText}>AR</Text>
+                <Text style={styles.avatarText}>{initials}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -132,7 +158,7 @@ export default function PaymentsScreen() {
               </View>
             ) : (
               payments.map((item) => {
-                const refNo = item.confirmation?.confirmation_number || item.claim_number;
+                const refNo = item.confirmation?.reference_number || item.claim_number;
                 const customer = item.confirmation?.customer_name || 'Customer';
                 const paidDate = item.paid_at
                   ? new Date(item.paid_at).toLocaleDateString('en-MY', {
@@ -163,12 +189,13 @@ export default function PaymentsScreen() {
                       style={styles.proofBtn}
                       activeOpacity={0.8}
                       onPress={() =>
-                        setProofModal({
-                          visible: true,
-                          title: `Payment Proof · RM${Number(item.total_amount || 0).toFixed(2)}`,
-                          message: `#${refNo} (${customer})\nReference: ${
-                            item.payment_reference || '-'
-                          }\nVerified by Finance`,
+                        setSelectedProof({
+                          refNo,
+                          customer,
+                          amount: Number(item.total_amount || 0).toFixed(2),
+                          paymentRef: item.payment_reference || '-',
+                          paidDate,
+                          proofUrl: item.payment_proof_url,
                         })
                       }
                     >
@@ -187,13 +214,72 @@ export default function PaymentsScreen() {
         </View>
       </View>
 
-      <ModernAlert
-        visible={proofModal.visible}
-        tone="success"
-        title={proofModal.title}
-        message={proofModal.message}
-        onConfirm={() => setProofModal({ visible: false, title: '', message: '' })}
-      />
+      <Modal
+        visible={Boolean(selectedProof)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedProof(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Payment Proof</Text>
+              <TouchableOpacity onPress={() => setSelectedProof(null)}>
+                <Ionicons name="close" size={22} color={COLORS.textLight} />
+              </TouchableOpacity>
+            </View>
+
+            {selectedProof ? (
+              <>
+                <View style={styles.modalSummary}>
+                  <Text style={styles.modalAmount}>RM{selectedProof.amount}</Text>
+                  <Text style={styles.modalMeta}>
+                    #{selectedProof.refNo} · {selectedProof.customer}
+                  </Text>
+                  <Text style={styles.modalMeta}>
+                    Ref: {selectedProof.paymentRef} · {selectedProof.paidDate}
+                  </Text>
+                </View>
+
+                {selectedProof.proofUrl ? (
+                  isPdf(selectedProof.proofUrl) ? (
+                    <TouchableOpacity
+                      style={styles.pdfBox}
+                      onPress={() => Linking.openURL(selectedProof.proofUrl)}
+                    >
+                      <Ionicons name="document-text-outline" size={32} color={COLORS.primary} />
+                      <Text style={styles.pdfText}>Open PDF Payment Receipt</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      onPress={() => Linking.openURL(selectedProof.proofUrl)}
+                    >
+                      <Image
+                        source={{ uri: selectedProof.proofUrl }}
+                        style={styles.proofImage}
+                        resizeMode="contain"
+                      />
+                    </TouchableOpacity>
+                  )
+                ) : (
+                  <View style={styles.pdfBox}>
+                    <Ionicons name="receipt-outline" size={28} color={COLORS.textLight} />
+                    <Text style={styles.modalMeta}>No receipt file attached by Finance.</Text>
+                  </View>
+                )}
+
+                <TouchableOpacity
+                  style={styles.closeBtn}
+                  onPress={() => setSelectedProof(null)}
+                >
+                  <Text style={styles.closeBtnText}>Close</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -227,18 +313,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 7,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#E11D48',
-    borderWidth: 1.5,
-    borderColor: COLORS.white,
   },
   avatarBtn: {
     width: 36,
@@ -307,4 +381,54 @@ const styles = StyleSheet.create({
   },
   proofText: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
   footerNote: { fontSize: 13, color: COLORS.textLight, lineHeight: 19 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(20, 47, 64, 0.58)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.l,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: SPACING.l,
+    gap: 14,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: COLORS.text },
+  modalSummary: {
+    backgroundColor: COLORS.mint,
+    borderRadius: RADIUS.m,
+    padding: 12,
+    gap: 3,
+  },
+  modalAmount: { fontSize: 20, fontWeight: '700', color: COLORS.primary },
+  modalMeta: { fontSize: 13, color: COLORS.textLight },
+  proofImage: {
+    width: '100%',
+    height: 240,
+    borderRadius: RADIUS.m,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+  },
+  pdfBox: {
+    padding: 24,
+    borderRadius: RADIUS.m,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    gap: 8,
+  },
+  pdfText: { fontSize: 14, fontWeight: '600', color: COLORS.primary },
+  closeBtn: {
+    minHeight: 48,
+    borderRadius: RADIUS.l,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBtnText: { fontSize: 15, fontWeight: '600', color: COLORS.white },
 });

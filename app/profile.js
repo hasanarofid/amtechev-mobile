@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
@@ -17,7 +18,30 @@ import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [confirmLogout, setConfirmLogout] = useState(false);
+
+  useEffect(() => {
+    authService
+      .getProfile()
+      .then((res) => {
+        setUser(res.data?.user || null);
+        setProfile(res.data?.profile || null);
+      })
+      .catch(async () => {
+        const raw = await AsyncStorage.getItem('user');
+        if (raw) {
+          try {
+            setUser(JSON.parse(raw));
+          } catch (_e) {
+            // Ignore invalid JSON
+          }
+        }
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
   const performLogout = async () => {
     setConfirmLogout(false);
@@ -27,9 +51,19 @@ export default function ProfileScreen() {
       // Ignore network failure during logout cleanup
     } finally {
       await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('user');
       router.replace('/');
     }
   };
+
+  const displayName = user?.name || 'Installer';
+  const initials = displayName
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const roleLabel = (user?.role || 'installer').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -46,57 +80,67 @@ export default function ProfileScreen() {
             <Text style={styles.headerTitle}>Profile</Text>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <View style={styles.heroCard}>
-              <View style={styles.avatarLg}>
-                <Text style={styles.avatarLgText}>AR</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.heroName}>Ahmad Razak</Text>
-                <Text style={styles.heroRole}>Field Installer · 017-3392841</Text>
-                <Text style={styles.heroCoverage}>Coverage: Selangor &amp; KL</Text>
-              </View>
+          {loading ? (
+            <View style={styles.centerBox}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
-
-            <View style={styles.card}>
-              <Text style={styles.kicker}>PAYOUT BANK ACCOUNT</Text>
-              <View style={styles.row}>
-                <Text style={styles.rowLabel}>Bank</Text>
-                <Text style={styles.rowVal}>Maybank</Text>
-              </View>
-              <View style={styles.row}>
-                <Text style={styles.rowLabel}>Account No.</Text>
-                <Text style={styles.rowVal}>5123 4567 8901</Text>
-              </View>
-              <View style={styles.row}>
-                <Text style={styles.rowLabel}>Holder</Text>
-                <Text style={styles.rowVal}>Ahmad Razak</Text>
-              </View>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.kicker}>PREFERENCES</Text>
-              <View style={styles.row}>
-                <Text style={styles.rowLabel}>Firebase Push Alerts</Text>
-                <View style={styles.badgeGreen}>
-                  <Text style={styles.badgeGreenText}>Enabled</Text>
+          ) : (
+            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+              <View style={styles.heroCard}>
+                <View style={styles.avatarLg}>
+                  <Text style={styles.avatarLgText}>{initials}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.heroName}>{displayName}</Text>
+                  <Text style={styles.heroRole}>
+                    {roleLabel} · {user?.phone || user?.email || '-'}
+                  </Text>
+                  {profile?.coverage_area ? (
+                    <Text style={styles.heroCoverage}>Coverage: {profile.coverage_area}</Text>
+                  ) : null}
                 </View>
               </View>
-              <View style={styles.row}>
-                <Text style={styles.rowLabel}>App Language</Text>
-                <Text style={styles.rowVal}>English / BM</Text>
-              </View>
-            </View>
 
-            <TouchableOpacity
-              style={styles.logoutBtn}
-              activeOpacity={0.85}
-              onPress={() => setConfirmLogout(true)}
-            >
-              <Ionicons name="log-out-outline" size={20} color={COLORS.danger} />
-              <Text style={styles.logoutText}>Log out</Text>
-            </TouchableOpacity>
-          </ScrollView>
+              <View style={styles.card}>
+                <Text style={styles.kicker}>PAYOUT BANK ACCOUNT</Text>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Bank</Text>
+                  <Text style={styles.rowVal}>{profile?.bank_name || 'Not set'}</Text>
+                </View>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Account No.</Text>
+                  <Text style={styles.rowVal}>{profile?.bank_account_number || 'Not set'}</Text>
+                </View>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Holder</Text>
+                  <Text style={styles.rowVal}>{profile?.bank_account_holder || displayName}</Text>
+                </View>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.kicker}>ACCOUNT STATUS</Text>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Firebase Push Alerts</Text>
+                  <View style={styles.badgeGreen}>
+                    <Text style={styles.badgeGreenText}>Enabled</Text>
+                  </View>
+                </View>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Email</Text>
+                  <Text style={styles.rowVal}>{user?.email || '-'}</Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={styles.logoutBtn}
+                activeOpacity={0.85}
+                onPress={() => setConfirmLogout(true)}
+              >
+                <Ionicons name="log-out-outline" size={20} color={COLORS.danger} />
+                <Text style={styles.logoutText}>Log out</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          )}
         </View>
       </View>
 
@@ -104,7 +148,7 @@ export default function ProfileScreen() {
         visible={confirmLogout}
         tone="danger"
         title="Log out"
-        message="Are you sure you want to log out from Installer Portal?"
+        message="Are you sure you want to log out from Amtecev Installer?"
         confirmText="Log out"
         cancelText="Cancel"
         onConfirm={performLogout}
@@ -139,6 +183,7 @@ const styles = StyleSheet.create({
   },
   backBtn: { padding: 2 },
   headerTitle: { fontSize: 22, fontWeight: '700', color: COLORS.text },
+  centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: SPACING.l, gap: 18 },
   heroCard: {
     backgroundColor: COLORS.primary,
