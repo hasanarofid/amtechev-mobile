@@ -35,10 +35,12 @@ export async function setupAppPermissionsAndPush() {
 
   if (Platform.OS === 'android') {
     try {
-      await Notifications.setNotificationChannelAsync('amtechev-alerts', {
+      await Notifications.setNotificationChannelAsync('amtechev-alerts-v2', {
         name: 'AMTECH EV Job Alerts',
         importance: 5, // AndroidImportance.MAX
         vibrationPattern: [0, 250, 250, 250],
+        enableVibrate: true,
+        lockscreenVisibility: 1, // AndroidNotificationVisibility.PUBLIC
         sound: 'notification.wav',
       });
     } catch {

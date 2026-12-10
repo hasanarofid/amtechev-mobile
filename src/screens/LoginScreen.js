@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import ModernAlert from '../components/ModernAlert';
 import { authService } from '../services/api';
+import { setupAppPermissionsAndPush } from '../services/notifications';
 import { COLORS, RADIUS, SPACING } from '../styles/theme';
 
 const LoginScreen = ({ navigation, onLoginSuccess }) => {
@@ -48,6 +49,7 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
       if (response.data?.user) {
         await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
       }
+      setupAppPermissionsAndPush();
       if (onLoginSuccess) {
         onLoginSuccess(response.data?.user);
       } else if (navigation?.replace) {
