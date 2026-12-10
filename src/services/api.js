@@ -30,6 +30,9 @@ export const installerService = {
   getClaims: (params = {}) => api.get('/v1/installer/claims', { params }),
   getPayments: (params = {}) => api.get('/v1/installer/payments', { params }),
   getJobs: (params = {}) => api.get('/v1/installer/jobs', { params }),
+  getJobTracking: (confirmationId) => api.get(`/v1/installer/jobs/${confirmationId}/tracking`),
+  updateJobLocation: (confirmationId, payload) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/location`, payload),
   getClaimableJobs: () => api.get('/v1/installer/jobs/claimable'),
   getEvidences: (confirmationId) => api.get(`/v1/installer/jobs/${confirmationId}/evidences`),
   uploadEvidence: (confirmationId, formData) =>

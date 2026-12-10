@@ -80,7 +80,9 @@ export default function NotificationDetailScreen() {
 
                 <TouchableOpacity
                   style={styles.primaryBtn}
-                  onPress={() => router.push('/tracking-maps')}
+                  onPress={() =>
+                    router.push({ pathname: '/tracking-maps', params: { id: String(job.id) } })
+                  }
                 >
                   <Text style={styles.primaryBtnText}>Open Tracking Maps</Text>
                 </TouchableOpacity>
