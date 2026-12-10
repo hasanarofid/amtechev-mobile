@@ -31,10 +31,12 @@ export const installerService = {
   getPayments: (params = {}) => api.get('/v1/installer/payments', { params }),
   getJobs: (params = {}) => api.get('/v1/installer/jobs', { params }),
   getClaimableJobs: () => api.get('/v1/installer/jobs/claimable'),
+  getEvidences: (confirmationId) => api.get(`/v1/installer/jobs/${confirmationId}/evidences`),
   uploadEvidence: (confirmationId, formData) =>
     api.post(`/v1/installer/jobs/${confirmationId}/evidences`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
+  deleteEvidence: (evidenceId) => api.delete(`/v1/installer/evidences/${evidenceId}`),
   submitClaim: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
 };

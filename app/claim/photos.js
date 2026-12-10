@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
@@ -9,29 +10,155 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import ModernAlert from '../../src/components/ModernAlert';
 import StepHeader from '../../src/components/StepHeader';
+import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function PhotosReceiptsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const job = useMemo(() => JSON.parse(params.job || '{}'), [params.job]);
-  const [photosCount, setPhotosCount] = useState(1);
-  const [receiptsCount, setReceiptsCount] = useState(1);
+
+  const [evidences, setEvidences] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [uploadingType, setUploadingType] = useState(null);
+  const [alertState, setAlertState] = useState({ visible: false, tone: 'warning', title: '', message: '' });
+
+  const loadEvidences = useCallback(async () => {
+    if (!job.id) return;
+    try {
+      const res = await installerService.getEvidences(job.id);
+      setEvidences(res.data?.evidences || []);
+    } catch (_e) {
+      setEvidences([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [job.id]);
+
+  useEffect(() => {
+    loadEvidences();
+  }, [loadEvidences]);
+
+  const workPhotos = evidences.filter((e) => e.evidence_type === 'work_photo');
+  const receipts = evidences.filter((e) => e.evidence_type === 'material_receipt');
+
+  const pickAndUpload = async (source, evidenceType) => {
+    try {
+      if (source === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setAlertState({
+            visible: true,
+            tone: 'warning',
+            title: 'Camera Permission',
+            message: 'Please allow camera access to take installation photos.',
+          });
+          return;
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          setAlertState({
+            visible: true,
+            tone: 'warning',
+            title: 'Gallery Permission',
+            message: 'Please allow photo library access to select files.',
+          });
+          return;
+        }
+      }
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync({ quality: 0.75, mediaTypes: ['images'] })
+          : await ImagePicker.launchImageLibraryAsync({ quality: 0.75, mediaTypes: ['images'] });
+
+      if (result.canceled || !result.assets?.[0]) return;
+
+      const asset = result.assets[0];
+      const fileName = asset.fileName || `${evidenceType}-${Date.now()}.jpg`;
+      const mimeType = asset.mimeType || 'image/jpeg';
+
+      setUploadingType(evidenceType);
+      const formData = new FormData();
+      formData.append('evidence_type', evidenceType);
+      if (Platform.OS === 'web' && asset.file) {
+        formData.append('file', asset.file);
+      } else {
+        formData.append('file', {
+          uri: asset.uri,
+          name: fileName,
+          type: mimeType,
+        });
+      }
+
+      await installerService.uploadEvidence(job.id, formData);
+      await loadEvidences();
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Upload Failed',
+        message: err?.response?.data?.message || 'Unable to upload file. Max 10 MB (JPG/PNG).',
+      });
+    } finally {
+      setUploadingType(null);
+    }
+  };
+
+  const handleDelete = async (evidenceId) => {
+    try {
+      await installerService.deleteEvidence(evidenceId);
+      setEvidences((prev) => prev.filter((item) => item.id !== evidenceId));
+    } catch (_e) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Delete Failed',
+        message: 'Could not remove file. Please try again.',
+      });
+    }
+  };
 
   const handleContinue = () => {
+    if (workPhotos.length === 0) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Photo Required',
+        message: 'Please upload at least 1 installation photo before reviewing your claim.',
+      });
+      return;
+    }
+
     router.push({
       pathname: '/claim/review',
       params: {
         job: params.job,
         items: params.items,
         total: params.total,
-        photosCount: String(photosCount),
-        receiptsCount: String(receiptsCount),
       },
     });
   };
+
+  const renderFileRow = (item) => (
+    <View key={item.id} style={styles.fileRow}>
+      <Ionicons name="document-outline" size={22} color={COLORS.primary} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.fileName} numberOfLines={1}>
+          {item.original_name || 'Uploaded file'}
+        </Text>
+        <Text style={styles.fileMeta}>Uploaded ✓</Text>
+      </View>
+      <TouchableOpacity onPress={() => handleDelete(item.id)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+        <Ionicons name="trash-outline" size={20} color={COLORS.danger} />
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -42,41 +169,87 @@ export default function PhotosReceiptsScreen() {
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <Text style={styles.h2}>Add proof of work</Text>
             <Text style={styles.sub}>
-              Attach installation photos and material receipts for #{job.confirmation_number || job.id}.
+              Take photos with your phone or choose from gallery for #{job.confirmation_number || job.id}.
             </Text>
 
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.label}>Installation photos</Text>
-                <Text style={styles.count}>{photosCount} attached</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.outlineBtn}
-                onPress={() => setPhotosCount((c) => c + 1)}
-              >
-                <Ionicons name="camera-outline" size={20} color={COLORS.primary} />
-                <Text style={styles.outlineText}>Take / add photos</Text>
-              </TouchableOpacity>
-            </View>
+            {loading ? (
+              <ActivityIndicator size="large" color={COLORS.primary} style={{ marginVertical: 20 }} />
+            ) : (
+              <>
+                <View style={styles.card}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.label}>Installation photos</Text>
+                    <Text style={styles.count}>{workPhotos.length} uploaded</Text>
+                  </View>
 
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.label}>Material receipts</Text>
-                <Text style={styles.count}>{receiptsCount} attached</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.outlineBtn}
-                onPress={() => setReceiptsCount((c) => c + 1)}
-              >
-                <Ionicons name="document-attach-outline" size={20} color={COLORS.primary} />
-                <Text style={styles.outlineText}>Add receipt</Text>
-              </TouchableOpacity>
-            </View>
+                  {workPhotos.map(renderFileRow)}
+
+                  <View style={styles.btnRow}>
+                    <TouchableOpacity
+                      style={[styles.outlineBtn, { flex: 1 }]}
+                      disabled={Boolean(uploadingType)}
+                      onPress={() => pickAndUpload('camera', 'work_photo')}
+                    >
+                      {uploadingType === 'work_photo' ? (
+                        <ActivityIndicator size="small" color={COLORS.primary} />
+                      ) : (
+                        <>
+                          <Ionicons name="camera-outline" size={18} color={COLORS.primary} />
+                          <Text style={styles.outlineText}>Camera</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.outlineBtn, { flex: 1 }]}
+                      disabled={Boolean(uploadingType)}
+                      onPress={() => pickAndUpload('gallery', 'work_photo')}
+                    >
+                      <Ionicons name="images-outline" size={18} color={COLORS.primary} />
+                      <Text style={styles.outlineText}>Gallery</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.card}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.label}>Material receipts</Text>
+                    <Text style={styles.count}>{receipts.length} uploaded</Text>
+                  </View>
+
+                  {receipts.map(renderFileRow)}
+
+                  <View style={styles.btnRow}>
+                    <TouchableOpacity
+                      style={[styles.outlineBtn, { flex: 1 }]}
+                      disabled={Boolean(uploadingType)}
+                      onPress={() => pickAndUpload('camera', 'material_receipt')}
+                    >
+                      {uploadingType === 'material_receipt' ? (
+                        <ActivityIndicator size="small" color={COLORS.primary} />
+                      ) : (
+                        <>
+                          <Ionicons name="camera-outline" size={18} color={COLORS.primary} />
+                          <Text style={styles.outlineText}>Camera</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.outlineBtn, { flex: 1 }]}
+                      disabled={Boolean(uploadingType)}
+                      onPress={() => pickAndUpload('gallery', 'material_receipt')}
+                    >
+                      <Ionicons name="document-attach-outline" size={18} color={COLORS.primary} />
+                      <Text style={styles.outlineText}>Gallery</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </>
+            )}
 
             <View style={styles.infoBanner}>
               <Text style={styles.infoTitle}>Make sure photos are clear</Text>
               <Text style={styles.infoSub}>
-                Photos must show the completed installation. Receipt amounts must be readable.
+                JPG, PNG or PDF · Max 10 MB per file. Receipt amounts must be readable.
               </Text>
             </View>
           </ScrollView>
@@ -88,6 +261,14 @@ export default function PhotosReceiptsScreen() {
           </View>
         </View>
       </View>
+
+      <ModernAlert
+        visible={alertState.visible}
+        tone={alertState.tone}
+        title={alertState.title}
+        message={alertState.message}
+        onConfirm={() => setAlertState((prev) => ({ ...prev, visible: false }))}
+      />
     </SafeAreaView>
   );
 }
@@ -114,17 +295,30 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   label: { fontSize: 16, fontWeight: '600', color: COLORS.text },
   count: { fontSize: 14, fontWeight: '600', color: COLORS.primary },
+  fileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: RADIUS.m,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+  },
+  fileName: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  fileMeta: { fontSize: 12, color: COLORS.primary },
+  btnRow: { flexDirection: 'row', gap: 10 },
   outlineBtn: {
-    minHeight: 50,
+    minHeight: 46,
     borderRadius: RADIUS.l,
     borderWidth: 1,
     borderColor: COLORS.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
-  outlineText: { fontSize: 16, fontWeight: '600', color: COLORS.primary },
+  outlineText: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
   infoBanner: { backgroundColor: COLORS.mint, borderRadius: RADIUS.l, padding: 16, gap: 4 },
   infoTitle: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
   infoSub: { fontSize: 14, color: COLORS.primary, lineHeight: 20 },

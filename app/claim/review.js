@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
 import StepHeader from '../../src/components/StepHeader';
@@ -22,6 +23,8 @@ export default function ReviewClaimScreen() {
   const items = useMemo(() => JSON.parse(params.items || '[]'), [params.items]);
   const total = params.total || '0.00';
 
+  const [evidences, setEvidences] = useState([]);
+  const [loadingEvidences, setLoadingEvidences] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [alertState, setAlertState] = useState({
     visible: false,
@@ -30,6 +33,21 @@ export default function ReviewClaimScreen() {
     message: '',
     done: false,
   });
+
+  useEffect(() => {
+    if (!job.id) {
+      setLoadingEvidences(false);
+      return;
+    }
+    installerService
+      .getEvidences(job.id)
+      .then((res) => setEvidences(res.data?.evidences || []))
+      .catch(() => setEvidences([]))
+      .finally(() => setLoadingEvidences(false));
+  }, [job.id]);
+
+  const workPhotos = evidences.filter((e) => e.evidence_type === 'work_photo');
+  const receipts = evidences.filter((e) => e.evidence_type === 'material_receipt');
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -73,7 +91,12 @@ export default function ReviewClaimScreen() {
             <Text style={styles.sub}>Make sure your details and claim amount are correct.</Text>
 
             <View style={styles.card}>
-              <Text style={styles.kicker}>SELECTED JOB</Text>
+              <View style={styles.rowBetween}>
+                <Text style={styles.kicker}>SELECTED JOB</Text>
+                <TouchableOpacity onPress={() => router.back()}>
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
               <Text style={styles.jobName}>{job.customer_name}</Text>
               <Text style={styles.meta}>
                 #{job.confirmation_number || job.id} · {job.installation_date}
@@ -82,7 +105,7 @@ export default function ReviewClaimScreen() {
             </View>
 
             <View style={styles.card}>
-              <Text style={styles.kicker}>CLAIM BREAKDOWN</Text>
+              <Text style={styles.kicker}>CLAIM DETAILS</Text>
               {items.map((item, idx) => (
                 <View key={idx} style={styles.rowBetween}>
                   <Text style={styles.itemLabel}>
@@ -97,6 +120,33 @@ export default function ReviewClaimScreen() {
                 <Text style={styles.totalLabel}>Total</Text>
                 <Text style={styles.totalVal}>RM{total}</Text>
               </View>
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.kicker}>PHOTOS &amp; RECEIPTS</Text>
+                <TouchableOpacity onPress={() => router.back()}>
+                  <Text style={styles.editLink}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+              {loadingEvidences ? (
+                <ActivityIndicator size="small" color={COLORS.primary} />
+              ) : (
+                <>
+                  <View style={styles.attachSummary}>
+                    <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />
+                    <Text style={styles.attachText}>
+                      {workPhotos.length} installation {workPhotos.length === 1 ? 'photo' : 'photos'} ·{' '}
+                      {receipts.length} {receipts.length === 1 ? 'receipt' : 'receipts'}
+                    </Text>
+                  </View>
+                  {evidences.map((ev) => (
+                    <Text key={ev.id} style={styles.fileChip} numberOfLines={1}>
+                      • {ev.original_name} ({ev.evidence_type === 'material_receipt' ? 'Receipt' : 'Photo'})
+                    </Text>
+                  ))}
+                </>
+              )}
             </View>
           </ScrollView>
 
@@ -152,6 +202,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   kicker: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
+  editLink: { fontSize: 14, fontWeight: '600', color: COLORS.primary },
   jobName: { fontSize: 19, fontWeight: '700', color: COLORS.text },
   meta: { fontSize: 14, color: COLORS.textLight },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -168,6 +219,9 @@ const styles = StyleSheet.create({
   },
   totalLabel: { fontSize: 18, color: COLORS.text },
   totalVal: { fontSize: 19, fontWeight: '700', color: COLORS.text },
+  attachSummary: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  attachText: { fontSize: 15, fontWeight: '600', color: COLORS.text },
+  fileChip: { fontSize: 13, color: COLORS.textLight },
   bottom: {
     backgroundColor: COLORS.white,
     padding: SPACING.l,
