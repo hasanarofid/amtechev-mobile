@@ -1,14 +1,223 @@
-import React, { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Linking,
+  Modal,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
+import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'submitted', label: 'Submitted' },
+  { key: 'under_review', label: 'Under Review' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'paid', label: 'Paid' },
+];
+
+const STATUS_META = {
+  submitted: { label: 'Submitted', bg: '#FEF3C7', color: '#B45309' },
+  under_review: { label: 'Under Review', bg: '#FEF3C7', color: '#B45309' },
+  approved: { label: 'Approved', bg: '#E0F2FE', color: '#0369A1' },
+  rejected: { label: 'Rejected', bg: '#FEE2E2', color: '#B91C1C' },
+  paid: { label: 'Paid', bg: '#E6F2E9', color: COLORS.primary },
+};
 
 export default function AdminReviewScreen() {
   const router = useRouter();
+  const [initials, setInitials] = useState('FN');
+  const [filter, setFilter] = useState('all');
+  const [claims, setClaims] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [reviewClaim, setReviewClaim] = useState(null);
+  const [rejectMode, setRejectMode] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const [payClaim, setPayClaim] = useState(null);
+  const [payRef, setPayRef] = useState('');
+  const [payNotes, setPayNotes] = useState('');
+  const [payProofAsset, setPayProofAsset] = useState(null);
+
+  const [proofViewerUrl, setProofViewerUrl] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [alertState, setAlertState] = useState({ visible: false, tone: 'success', title: '', message: '' });
+
+  useEffect(() => {
+    AsyncStorage.getItem('user').then((raw) => {
+      if (!raw) return;
+      try {
+        const u = JSON.parse(raw);
+        if (u?.name) {
+          const parts = u.name.trim().split(/\s+/);
+          setInitials(
+            parts.length >= 2
+              ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+              : u.name.slice(0, 2).toUpperCase()
+          );
+        }
+      } catch {
+        // keep default
+      }
+    });
+  }, []);
+
+  const loadClaims = useCallback(async (isRefresh = false) => {
+    if (!isRefresh) setLoading(true);
+    try {
+      const res = await adminService.getClaims(filter);
+      setClaims(res.data?.claims || []);
+    } catch {
+      setClaims([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [filter]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadClaims();
+    }, [loadClaims])
+  );
+
+  const openReviewModal = (claim) => {
+    setReviewClaim(claim);
+    setRejectMode(false);
+    setRejectReason('');
+  };
+
+  const handleReviewDecision = async (decision) => {
+    if (!reviewClaim) return;
+    if (decision === 'rejected' && !rejectReason.trim()) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Reason Required',
+        message: 'Please provide a rejection/revision reason for the installer.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await adminService.reviewClaim(reviewClaim.id, {
+        decision,
+        rejection_reason: decision === 'rejected' ? rejectReason.trim() : undefined,
+      });
+      setReviewClaim(null);
+      await loadClaims(true);
+      setAlertState({
+        visible: true,
+        tone: decision === 'approved' ? 'success' : 'warning',
+        title: decision === 'approved' ? 'Claim Approved' : 'Revision Requested',
+        message: res.data?.message || 'Claim status updated and installer notified.',
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Review Failed',
+        message: err?.response?.data?.message || 'Unable to update claim status.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const pickPaymentProof = async (source) => {
+    const perm =
+      source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!perm.granted) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Permission Required',
+        message: 'Please allow camera/gallery access to attach transfer proof.',
+      });
+      return;
+    }
+
+    const res =
+      source === 'camera'
+        ? await ImagePicker.launchCameraAsync({ quality: 0.75, mediaTypes: ['images'] })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.75, mediaTypes: ['images'] });
+
+    if (!res.canceled && res.assets?.[0]) {
+      setPayProofAsset(res.assets[0]);
+    }
+  };
+
+  const handlePaySubmit = async () => {
+    if (!payClaim) return;
+    if (!payRef.trim() || !payProofAsset) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Incomplete Payment',
+        message: 'Please enter payment reference and attach transfer proof.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const formData = new FormData();
+      formData.append('payment_reference', payRef.trim());
+      if (payNotes.trim()) formData.append('notes', payNotes.trim());
+
+      if (Platform.OS === 'web' && payProofAsset.file) {
+        formData.append('payment_proof', payProofAsset.file);
+      } else {
+        formData.append('payment_proof', {
+          uri: payProofAsset.uri,
+          name: payProofAsset.fileName || `payment-proof-${Date.now()}.jpg`,
+          type: payProofAsset.mimeType || 'image/jpeg',
+        });
+      }
+
+      const res = await adminService.payClaim(payClaim.id, formData);
+      setPayClaim(null);
+      setPayRef('');
+      setPayNotes('');
+      setPayProofAsset(null);
+      await loadClaims(true);
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Payment Recorded',
+        message: res.data?.message || 'Claim marked as Paid and installer notified.',
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Payment Failed',
+        message: err?.response?.data?.message || 'Unable to record payment.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -26,62 +235,284 @@ export default function AdminReviewScreen() {
                 accessibilityLabel="Alerts"
               >
                 <Ionicons name="notifications-outline" size={20} color={COLORS.text} />
-                <View style={styles.bellDot} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => router.push('/profile')}
                 style={styles.avatarBtn}
                 accessibilityLabel="Profile"
               >
-                <Text style={styles.avatarText}>FN</Text>
+                <Text style={styles.avatarText}>{initials}</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <View style={styles.card}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.jobTitle}>#EV-0248 · Nur Aisyah</Text>
-                <Text style={styles.amount}>RM440.00</Text>
-              </View>
-              <Text style={styles.meta}>Installer: Ahmad Razak · 18 Jun 2026</Text>
-              <View style={styles.badgeAmber}>
-                <Text style={styles.badgeAmberText}>Under review</Text>
-              </View>
-              <View style={styles.btnRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.filterBar}
+            contentContainerStyle={styles.filterContent}
+          >
+            {FILTERS.map((f) => {
+              const active = filter === f.key;
+              return (
                 <TouchableOpacity
-                  style={styles.approveBtn}
-                  activeOpacity={0.85}
-                  onPress={() =>
-                    setAlertState({
-                      visible: true,
-                      tone: 'success',
-                      title: 'Claim Approved',
-                      message: '#EV-0248 (RM440.00) approved. Notification sent to Ahmad Razak.',
-                    })
-                  }
+                  key={f.key}
+                  style={[styles.filterPill, active && styles.filterPillActive]}
+                  onPress={() => setFilter(f.key)}
                 >
-                  <Text style={styles.approveText}>Approve &amp; Notify</Text>
+                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                    {f.label}
+                  </Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.revisionBtn}
-                  activeOpacity={0.85}
-                  onPress={() =>
-                    setAlertState({
-                      visible: true,
-                      tone: 'warning',
-                      title: 'Revision Requested',
-                      message: 'Installer notified to re-upload a clearer material receipt.',
-                    })
-                  }
-                >
-                  <Text style={styles.revisionText}>Request Revision</Text>
-                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <ScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadClaims(true); }} />
+            }
+          >
+            {loading ? (
+              <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
+            ) : claims.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="receipt-outline" size={32} color={COLORS.textLight} />
+                <Text style={styles.emptyTitle}>No claims found</Text>
+                <Text style={styles.emptySub}>Pull down to refresh or switch filter.</Text>
               </View>
-            </View>
+            ) : (
+              claims.map((claim) => {
+                const st = STATUS_META[claim.status] || STATUS_META.submitted;
+                return (
+                  <View key={claim.id} style={styles.card}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.kicker}>#{claim.claim_number}</Text>
+                      <Text style={styles.amount}>RM{Number(claim.total_amount || 0).toFixed(2)}</Text>
+                    </View>
+
+                    <Text style={styles.jobTitle}>{claim.customer_name || '-'}</Text>
+                    <Text style={styles.meta}>
+                      Installer: {claim.installer_name || '-'} · {claim.reference_number || '-'}
+                    </Text>
+
+                    <View style={styles.rowBetween}>
+                      <View style={[styles.statusPill, { backgroundColor: st.bg }]}>
+                        <Text style={[styles.statusText, { color: st.color }]}>{st.label}</Text>
+                      </View>
+                      <Text style={styles.metaSmall}>
+                        {claim.submitted_at ? String(claim.submitted_at).slice(0, 10) : '-'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.btnRow}>
+                      <TouchableOpacity
+                        style={styles.secondaryBtn}
+                        activeOpacity={0.85}
+                        onPress={() => openReviewModal(claim)}
+                      >
+                        <Text style={styles.secondaryBtnText}>Inspect Details</Text>
+                      </TouchableOpacity>
+
+                      {claim.status === 'approved' && (
+                        <TouchableOpacity
+                          style={styles.approveBtn}
+                          activeOpacity={0.85}
+                          onPress={() => {
+                            setPayClaim(claim);
+                            setPayRef('');
+                            setPayNotes('');
+                            setPayProofAsset(null);
+                          }}
+                        >
+                          <Text style={styles.approveText}>Record Payment</Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {claim.status === 'paid' && claim.payment_proof_url && (
+                        <TouchableOpacity
+                          style={styles.approveBtn}
+                          activeOpacity={0.85}
+                          onPress={() => setProofViewerUrl(claim.payment_proof_url)}
+                        >
+                          <Text style={styles.approveText}>View Proof</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                );
+              })
+            )}
           </ScrollView>
         </View>
       </View>
+
+      {/* Review Claim Modal */}
+      <Modal visible={Boolean(reviewClaim)} transparent animationType="slide" onRequestClose={() => setReviewClaim(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>#{reviewClaim?.claim_number}</Text>
+              <TouchableOpacity onPress={() => setReviewClaim(null)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.meta}>
+              {reviewClaim?.installer_name} · RM{Number(reviewClaim?.total_amount || 0).toFixed(2)}
+            </Text>
+
+            <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
+              <Text style={styles.sectionLabel}>CLAIM ITEMS</Text>
+              {(reviewClaim?.items || []).map((it) => (
+                <View key={it.id} style={styles.itemRow}>
+                  <Text style={styles.itemDesc}>
+                    {it.description} ({it.quantity}×)
+                  </Text>
+                  <Text style={styles.itemAmt}>RM{Number(it.subtotal || 0).toFixed(2)}</Text>
+                </View>
+              ))}
+
+              <Text style={[styles.sectionLabel, { marginTop: 12 }]}>PHOTOS & RECEIPTS</Text>
+              {!reviewClaim?.evidences?.length ? (
+                <Text style={styles.metaSmall}>No attachments uploaded.</Text>
+              ) : (
+                reviewClaim.evidences.map((ev) => (
+                  <View key={ev.id} style={styles.evidenceItem}>
+                    {ev.file_url ? (
+                      <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
+                    ) : null}
+                    <Text style={styles.metaSmall} numberOfLines={1}>
+                      {ev.evidence_type === 'material_receipt' ? 'Receipt: ' : 'Photo: '}
+                      {ev.original_name || 'Attachment'}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+
+            {reviewClaim && reviewClaim.status !== 'paid' && (
+              <>
+                {rejectMode && (
+                  <TextInput
+                    style={[styles.input, { minHeight: 70, textAlignVertical: 'top' }]}
+                    multiline
+                    placeholder="Reason for rejection / revision..."
+                    placeholderTextColor={COLORS.textLight}
+                    value={rejectReason}
+                    onChangeText={setRejectReason}
+                  />
+                )}
+
+                <View style={styles.btnRow}>
+                  <TouchableOpacity
+                    style={styles.revisionBtn}
+                    disabled={submitting}
+                    onPress={() => {
+                      if (!rejectMode) {
+                        setRejectMode(true);
+                      } else {
+                        handleReviewDecision('rejected');
+                      }
+                    }}
+                  >
+                    <Text style={styles.revisionText}>
+                      {rejectMode ? 'Submit Reject' : 'Request Revision'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.approveBtn, submitting && { opacity: 0.6 }]}
+                    disabled={submitting}
+                    onPress={() => handleReviewDecision('approved')}
+                  >
+                    <Text style={styles.approveText}>
+                      {submitting ? 'Saving...' : 'Approve & Notify'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Record Payment Modal */}
+      <Modal visible={Boolean(payClaim)} transparent animationType="slide" onRequestClose={() => setPayClaim(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Record Payment</Text>
+              <TouchableOpacity onPress={() => setPayClaim(null)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.meta}>
+              #{payClaim?.claim_number} · RM{Number(payClaim?.total_amount || 0).toFixed(2)}
+            </Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Payment reference (e.g. TXN-123456)"
+              placeholderTextColor={COLORS.textLight}
+              value={payRef}
+              onChangeText={setPayRef}
+            />
+
+            <View style={styles.btnRow}>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => pickPaymentProof('camera')}>
+                <Text style={styles.secondaryBtnText}>Camera Proof</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => pickPaymentProof('gallery')}>
+                <Text style={styles.secondaryBtnText}>Gallery Proof</Text>
+              </TouchableOpacity>
+            </View>
+
+            {payProofAsset ? (
+              <Image source={{ uri: payProofAsset.uri }} style={styles.proofPreview} resizeMode="cover" />
+            ) : null}
+
+            <TextInput
+              style={styles.input}
+              placeholder="Payment notes (optional)"
+              placeholderTextColor={COLORS.textLight}
+              value={payNotes}
+              onChangeText={setPayNotes}
+            />
+
+            <TouchableOpacity
+              style={[styles.modalPrimaryBtn, submitting && { opacity: 0.6 }]}
+              disabled={submitting}
+              onPress={handlePaySubmit}
+            >
+              <Text style={styles.approveText}>
+                {submitting ? 'Recording...' : 'Confirm & Mark Paid'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Payment Proof Viewer Modal */}
+      <Modal visible={Boolean(proofViewerUrl)} transparent animationType="fade" onRequestClose={() => setProofViewerUrl(null)}>
+        <View style={styles.modalBackdropCenter}>
+          <View style={styles.viewerCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Payment Proof</Text>
+              <TouchableOpacity onPress={() => setProofViewerUrl(null)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            {proofViewerUrl?.toLowerCase().endsWith('.pdf') ? (
+              <TouchableOpacity style={styles.modalPrimaryBtn} onPress={() => Linking.openURL(proofViewerUrl)}>
+                <Text style={styles.approveText}>Open PDF Proof</Text>
+              </TouchableOpacity>
+            ) : (
+              <Image source={{ uri: proofViewerUrl }} style={styles.viewerImg} resizeMode="contain" />
+            )}
+          </View>
+        </View>
+      </Modal>
 
       <ModernAlert
         visible={alertState.visible}
@@ -95,96 +526,161 @@ export default function AdminReviewScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: COLORS.white },
-  viewport: {
+  safeArea: { flex: 1, backgroundColor: COLORS.canvas },
+  viewport: { flex: 1, alignItems: 'center' },
+  shell: {
     flex: 1,
-    backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
-    alignItems: 'center',
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 430 : '100%',
+    backgroundColor: COLORS.background,
   },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
   header: {
     backgroundColor: COLORS.white,
     paddingHorizontal: SPACING.l,
-    paddingVertical: 18,
+    paddingVertical: SPACING.m,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.divider,
   },
-  headerTitle: { fontSize: 22, fontWeight: '700', color: COLORS.text },
+  headerTitle: { fontSize: 19, fontWeight: '800', color: COLORS.text },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  roleBadge: { backgroundColor: COLORS.mint, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
-  roleBadgeText: { fontSize: 11, fontWeight: '700', color: COLORS.primary },
+  roleBadge: { backgroundColor: COLORS.mint, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  roleBadgeText: { fontSize: 10, fontWeight: '700', color: COLORS.primary },
   iconBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 10,
+    backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.divider,
-    backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 7,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#E11D48',
-    borderWidth: 1.5,
-    borderColor: COLORS.white,
   },
   avatarBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#C2DEC9',
     backgroundColor: COLORS.mint,
+    borderWidth: 1,
+    borderColor: '#C5E1CE',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
-  content: { padding: SPACING.l, gap: 16 },
-  card: {
+  filterBar: { maxHeight: 52, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.divider },
+  filterContent: { paddingHorizontal: SPACING.l, paddingVertical: 10, gap: 8, alignItems: 'center' },
+  filterPill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F3F6F4' },
+  filterPillActive: { backgroundColor: COLORS.primary },
+  filterText: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
+  filterTextActive: { color: COLORS.white },
+  content: { padding: SPACING.l, gap: 12, paddingBottom: 32 },
+  emptyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: RADIUS.xl,
-    padding: 18,
+    borderRadius: RADIUS.l,
+    padding: SPACING.xl,
     borderWidth: 1,
     borderColor: COLORS.divider,
-    gap: 10,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  emptySub: { fontSize: 12, color: COLORS.textLight },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.l,
+    padding: SPACING.m,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    gap: 6,
   },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  jobTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  amount: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  meta: { fontSize: 14, color: COLORS.textLight },
-  badgeAmber: { alignSelf: 'flex-start', backgroundColor: COLORS.warningBg, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 },
-  badgeAmberText: { fontSize: 12, fontWeight: '600', color: COLORS.warning },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  kicker: { fontSize: 12, fontWeight: '800', color: COLORS.primary },
+  jobTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  amount: { fontSize: 15, fontWeight: '800', color: COLORS.primary },
+  meta: { fontSize: 13, color: COLORS.textLight },
+  metaSmall: { fontSize: 12, color: COLORS.textLight },
+  statusPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  statusText: { fontSize: 11, fontWeight: '700' },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  secondaryBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: RADIUS.m,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryBtnText: { fontSize: 13, fontWeight: '700', color: COLORS.text },
   approveBtn: {
     flex: 1,
-    minHeight: 44,
-    borderRadius: RADIUS.l,
+    height: 40,
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.m,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  approveText: { color: COLORS.white, fontSize: 13, fontWeight: '700' },
+  revisionBtn: {
+    flex: 1,
+    height: 40,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#D97706',
+    borderRadius: RADIUS.m,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  revisionText: { color: '#B45309', fontSize: 13, fontWeight: '700' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalBackdropCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: SPACING.l },
+  modalCard: {
+    backgroundColor: COLORS.white,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    padding: SPACING.l,
+    gap: 12,
+    maxHeight: '85%',
+  },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  detailScroll: { maxHeight: 290 },
+  sectionLabel: { fontSize: 11, fontWeight: '800', color: COLORS.textLight, marginBottom: 6 },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+  },
+  itemDesc: { fontSize: 13, color: COLORS.text, flex: 1, paddingRight: 8 },
+  itemAmt: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  evidenceItem: { marginBottom: 10, gap: 4 },
+  evidenceImg: { width: '100%', height: 170, borderRadius: RADIUS.m, backgroundColor: '#F3F4F6' },
+  input: {
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    borderRadius: RADIUS.m,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: COLORS.text,
+    backgroundColor: '#FAFDFB',
+  },
+  proofPreview: { width: '100%', height: 150, borderRadius: RADIUS.m, backgroundColor: '#F3F4F6' },
+  modalPrimaryBtn: {
+    height: 46,
+    borderRadius: RADIUS.m,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
   },
-  approveText: { fontSize: 14, fontWeight: '600', color: COLORS.white },
-  revisionBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: RADIUS.l,
-    borderWidth: 1,
-    borderColor: COLORS.danger,
+  viewerCard: {
     backgroundColor: COLORS.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.l,
+    gap: 12,
   },
-  revisionText: { fontSize: 14, fontWeight: '600', color: COLORS.danger },
+  viewerImg: { width: '100%', height: 320, borderRadius: RADIUS.m, backgroundColor: '#F3F4F6' },
 });

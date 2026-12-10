@@ -44,4 +44,19 @@ export const installerService = {
     api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
 };
 
+export const adminService = {
+  getJobs: (status = 'all') => api.get('/v1/admin/jobs', { params: { status } }),
+  assignInstaller: (confirmationId, payload) =>
+    api.post(`/v1/admin/jobs/${confirmationId}/assign`, payload),
+  verifyInstallation: (confirmationId, payload) =>
+    api.post(`/v1/admin/jobs/${confirmationId}/verify`, payload),
+  getClaims: (status = 'all') => api.get('/v1/admin/claims', { params: { status } }),
+  reviewClaim: (claimId, payload) => api.post(`/v1/admin/claims/${claimId}/review`, payload),
+  payClaim: (claimId, formData) =>
+    api.post(`/v1/admin/claims/${claimId}/pay`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  getAlerts: () => api.get('/v1/admin/alerts'),
+};
+
 export default api;

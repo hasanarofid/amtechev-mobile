@@ -1,11 +1,65 @@
-import React from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function AdminAlertsScreen() {
   const router = useRouter();
+  const [initials, setInitials] = useState('AD');
+  const [alerts, setAlerts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem('user').then((raw) => {
+      if (!raw) return;
+      try {
+        const u = JSON.parse(raw);
+        if (u?.name) {
+          const parts = u.name.trim().split(/\s+/);
+          setInitials(
+            parts.length >= 2
+              ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
+              : u.name.slice(0, 2).toUpperCase()
+          );
+        }
+      } catch {
+        // keep default
+      }
+    });
+  }, []);
+
+  const loadAlerts = useCallback(async (isRefresh = false) => {
+    if (!isRefresh) setLoading(true);
+    try {
+      const res = await adminService.getAlerts();
+      setAlerts(res.data?.alerts || []);
+    } catch {
+      setAlerts([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadAlerts();
+    }, [loadAlerts])
+  );
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -18,55 +72,58 @@ export default function AdminAlertsScreen() {
               style={styles.avatarBtn}
               accessibilityLabel="Profile"
             >
-              <Text style={styles.avatarText}>AD</Text>
+              <Text style={styles.avatarText}>{initials}</Text>
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <TouchableOpacity
-              style={[styles.card, styles.cardUnread]}
-              activeOpacity={0.8}
-              onPress={() => router.push('/(tabs)/admin-review')}
-            >
-              <View style={styles.rowBetween}>
-                <View style={[styles.badge, styles.badgeAmber]}>
-                  <Text style={[styles.badgeText, { color: COLORS.warning }]}>New Claim</Text>
-                </View>
-                <Text style={styles.time}>5m ago</Text>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAlerts(true); }} />
+            }
+          >
+            {loading ? (
+              <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
+            ) : alerts.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="checkmark-circle-outline" size={32} color={COLORS.primary} />
+                <Text style={styles.emptyTitle}>All caught up</Text>
+                <Text style={styles.sub}>No pending operations or finance alerts.</Text>
               </View>
-              <Text style={styles.title}>#CLM-0268 · RM440.00 submitted</Text>
-              <Text style={styles.sub}>Ahmad Razak · #EV-0248 · Tap to review</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.card}
-              activeOpacity={0.8}
-              onPress={() => router.push('/(tabs)/admin-assign')}
-            >
-              <View style={styles.rowBetween}>
-                <View style={[styles.badge, styles.badgeGreen]}>
-                  <Text style={[styles.badgeText, { color: COLORS.primary }]}>Job Accepted</Text>
-                </View>
-                <Text style={styles.time}>20m ago</Text>
-              </View>
-              <Text style={styles.title}>#EV-0249 accepted by Ahmad Razak</Text>
-              <Text style={styles.sub}>Bandar Utama, PJ · 19 Jun 2026</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.card}
-              activeOpacity={0.8}
-              onPress={() => router.push('/(tabs)/admin-review')}
-            >
-              <View style={styles.rowBetween}>
-                <View style={[styles.badge, styles.badgeBlue]}>
-                  <Text style={[styles.badgeText, { color: '#1C6090' }]}>Receipt Re-uploaded</Text>
-                </View>
-                <Text style={styles.time}>2h ago</Text>
-              </View>
-              <Text style={styles.title}>#EV-0237 · Mohd Farid updated receipt</Text>
-              <Text style={styles.sub}>Ready for Finance verification</Text>
-            </TouchableOpacity>
+            ) : (
+              alerts.map((item) => {
+                const isFinance = item.category === 'finance';
+                return (
+                  <TouchableOpacity
+                    key={item.id}
+                    style={[styles.card, styles.cardUnread]}
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      router.push(isFinance ? '/(tabs)/admin-review' : '/(tabs)/admin-assign')
+                    }
+                  >
+                    <View style={styles.rowBetween}>
+                      <View style={[styles.badge, isFinance ? styles.badgeAmber : styles.badgeGreen]}>
+                        <Text
+                          style={[
+                            styles.badgeText,
+                            { color: isFinance ? COLORS.warning : COLORS.primary },
+                          ]}
+                        >
+                          {item.badge}
+                        </Text>
+                      </View>
+                      <Text style={styles.time}>
+                        {item.timestamp ? String(item.timestamp).slice(0, 10) : ''}
+                      </Text>
+                    </View>
+                    <Text style={styles.title}>{item.title}</Text>
+                    <Text style={styles.sub}>{item.subtitle}</Text>
+                  </TouchableOpacity>
+                );
+              })
+            )}
           </ScrollView>
         </View>
       </View>
@@ -92,35 +149,44 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.divider,
   },
-  headerTitle: { fontSize: 22, fontWeight: '700', color: COLORS.text },
+  headerTitle: { fontSize: 19, fontWeight: '800', color: COLORS.text },
   avatarBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#C2DEC9',
     backgroundColor: COLORS.mint,
+    borderWidth: 1,
+    borderColor: '#C5E1CE',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
-  content: { padding: SPACING.l, gap: 14 },
-  card: {
+  content: { padding: SPACING.l, gap: 12 },
+  emptyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: RADIUS.xl,
-    padding: 16,
+    borderRadius: RADIUS.l,
+    padding: SPACING.xl,
     borderWidth: 1,
     borderColor: COLORS.divider,
+    alignItems: 'center',
     gap: 6,
   },
-  cardUnread: { borderLeftWidth: 4, borderLeftColor: COLORS.primary },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  badgeAmber: { backgroundColor: COLORS.warningBg },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.l,
+    padding: SPACING.m,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    gap: 4,
+  },
+  cardUnread: { borderLeftWidth: 3, borderLeftColor: COLORS.primary },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  badgeAmber: { backgroundColor: '#FDF0E0' },
   badgeGreen: { backgroundColor: COLORS.mint },
-  badgeBlue: { backgroundColor: '#E4EFF8' },
-  badgeText: { fontSize: 12, fontWeight: '600' },
-  time: { fontSize: 12, color: COLORS.textLight },
-  title: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  sub: { fontSize: 13, color: COLORS.textLight },
+  badgeText: { fontSize: 10, fontWeight: '700' },
+  time: { fontSize: 11, color: COLORS.textLight },
+  title: { fontSize: 14, fontWeight: '700', color: COLORS.text },
+  sub: { fontSize: 12, color: COLORS.textLight },
 });
