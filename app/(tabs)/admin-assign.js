@@ -124,7 +124,7 @@ export default function AdminAssignScreen() {
         visible: true,
         tone: 'success',
         title: 'Job Assigned & Push Sent',
-        message: res.data?.message || 'Installer assigned and notified via Firebase.',
+        message: res.data?.message || 'Installer assigned and notified.',
       });
     } catch (err) {
       setAlertState({

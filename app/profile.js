@@ -120,12 +120,6 @@ export default function ProfileScreen() {
               <View style={styles.card}>
                 <Text style={styles.kicker}>ACCOUNT STATUS</Text>
                 <View style={styles.row}>
-                  <Text style={styles.rowLabel}>Firebase Push Alerts</Text>
-                  <View style={styles.badgeGreen}>
-                    <Text style={styles.badgeGreenText}>Enabled</Text>
-                  </View>
-                </View>
-                <View style={styles.row}>
                   <Text style={styles.rowLabel}>Email</Text>
                   <Text style={styles.rowVal}>{user?.email || '-'}</Text>
                 </View>
