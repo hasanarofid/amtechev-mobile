@@ -13,10 +13,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
-import api from '../../src/services/api';
 import ModernAlert from '../../src/components/ModernAlert';
-import { installerService } from '../../src/services/api';
+import api, { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function HomeScreen() {
@@ -29,20 +29,28 @@ export default function HomeScreen() {
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const fetchUnreadCount = useCallback(async () => {
+    try {
+      const res = await api.get('/v1/installer/notifications');
+      setUnreadCount(Number(res.data?.unread_count || 0));
+    } catch (_e) {
+      // Ignore transient network errors
+    }
+  }, []);
+
   useFocusEffect(
-    React.useCallback(() => {
-      let active = true;
-      api
-        .get('/v1/installer/notifications')
-        .then((res) => {
-          if (active) setUnreadCount(Number(res.data?.unread_count || 0));
-        })
-        .catch(() => {});
-      return () => {
-        active = false;
-      };
-    }, [])
+    useCallback(() => {
+      fetchUnreadCount();
+    }, [fetchUnreadCount])
   );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const sub = Notifications.addNotificationReceivedListener(() => {
+      fetchUnreadCount();
+    });
+    return () => sub.remove();
+  }, [fetchUnreadCount]);
 
   const loadHome = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -53,7 +61,10 @@ export default function HomeScreen() {
     setErrorMessage('');
 
     try {
-      const response = await installerService.getHome();
+      const [response] = await Promise.all([
+        installerService.getHome(),
+        fetchUnreadCount(),
+      ]);
       setUser(response.data?.user || null);
       setReadyToClaim(response.data?.stats?.ready_to_claim ?? 0);
     } catch (error) {
@@ -67,7 +78,7 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [router]);
+  }, [router, fetchUnreadCount]);
 
   useEffect(() => {
     loadHome(false);
