@@ -27,6 +27,7 @@ const FILTERS = [
   { key: 'submitted', label: 'Submitted' },
   { key: 'under_review', label: 'Under Review' },
   { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
   { key: 'paid', label: 'Paid' },
 ];
 
@@ -246,27 +247,28 @@ export default function AdminReviewScreen() {
             </View>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterBar}
-            contentContainerStyle={styles.filterContent}
-          >
-            {FILTERS.map((f) => {
-              const active = filter === f.key;
-              return (
-                <TouchableOpacity
-                  key={f.key}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                  onPress={() => setFilter(f.key)}
-                >
-                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          <View style={styles.filterWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterContent}
+            >
+              {FILTERS.map((f) => {
+                const active = filter === f.key;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    style={[styles.filterPill, active && styles.filterPillActive]}
+                    onPress={() => setFilter(f.key)}
+                  >
+                    <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
 
           <ScrollView
             contentContainerStyle={styles.content}
@@ -569,9 +571,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
-  filterBar: { maxHeight: 52, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.divider },
-  filterContent: { paddingHorizontal: SPACING.l, paddingVertical: 10, gap: 8, alignItems: 'center' },
-  filterPill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F3F6F4' },
+  filterWrap: {
+    height: 54,
+    flexGrow: 0,
+    flexShrink: 0,
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+    justifyContent: 'center',
+  },
+  filterContent: { paddingHorizontal: SPACING.l, gap: 8, alignItems: 'center' },
+  filterPill: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#F3F6F4',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   filterPillActive: { backgroundColor: COLORS.primary },
   filterText: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
   filterTextActive: { color: COLORS.white },

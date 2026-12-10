@@ -24,14 +24,21 @@ const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'pending_assignment', label: 'Pending' },
   { key: 'assigned', label: 'Assigned' },
+  { key: 'on_the_way', label: 'On The Way' },
+  { key: 'arrived', label: 'Arrived' },
+  { key: 'in_progress', label: 'In Progress' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'revision_required', label: 'Revision' },
   { key: 'verified', label: 'Verified' },
 ];
 
 const STATUS_META = {
   pending_assignment: { label: 'Pending Assign', bg: '#F3F4F6', color: '#4B5563' },
   assigned: { label: 'Assigned', bg: '#E0F2FE', color: '#0369A1' },
+  on_the_way: { label: 'On The Way', bg: '#E0E7FF', color: '#4338CA' },
   arrived: { label: 'Arrived', bg: '#FEF3C7', color: '#B45309' },
   in_progress: { label: 'In Progress', bg: '#FEF3C7', color: '#B45309' },
+  completed: { label: 'Completed', bg: '#ECFDF5', color: '#047857' },
   revision_required: { label: 'Revision', bg: '#FEE2E2', color: '#B91C1C' },
   verified: { label: 'Verified', bg: '#E6F2E9', color: COLORS.primary },
 };
@@ -202,27 +209,28 @@ export default function AdminAssignScreen() {
             </View>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterBar}
-            contentContainerStyle={styles.filterContent}
-          >
-            {FILTERS.map((f) => {
-              const active = filter === f.key;
-              return (
-                <TouchableOpacity
-                  key={f.key}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                  onPress={() => setFilter(f.key)}
-                >
-                  <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                    {f.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+          <View style={styles.filterWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterContent}
+            >
+              {FILTERS.map((f) => {
+                const active = filter === f.key;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    style={[styles.filterPill, active && styles.filterPillActive]}
+                    onPress={() => setFilter(f.key)}
+                  >
+                    <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
 
           <ScrollView
             contentContainerStyle={styles.content}
@@ -500,13 +508,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
-  filterBar: { maxHeight: 52, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.divider },
-  filterContent: { paddingHorizontal: SPACING.l, paddingVertical: 10, gap: 8, alignItems: 'center' },
+  filterWrap: {
+    height: 54,
+    flexGrow: 0,
+    flexShrink: 0,
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+    justifyContent: 'center',
+  },
+  filterContent: { paddingHorizontal: SPACING.l, gap: 8, alignItems: 'center' },
   filterPill: {
+    height: 34,
     paddingHorizontal: 14,
-    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: '#F3F6F4',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   filterPillActive: { backgroundColor: COLORS.primary },
   filterText: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
