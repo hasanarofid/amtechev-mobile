@@ -20,6 +20,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import ModernDateFilter from '../../src/components/ModernDateFilter';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { sanitizeUrl } from '../../src/utils/security';
 
 export default function PaymentsScreen() {
   const router = useRouter();
@@ -245,7 +246,10 @@ export default function PaymentsScreen() {
                   isPdf(selectedProof.proofUrl) ? (
                     <TouchableOpacity
                       style={styles.pdfBox}
-                      onPress={() => Linking.openURL(selectedProof.proofUrl)}
+                      onPress={() => {
+                        const safe = sanitizeUrl(selectedProof.proofUrl);
+                        if (safe) Linking.openURL(safe);
+                      }}
                     >
                       <Ionicons name="document-text-outline" size={32} color={COLORS.primary} />
                       <Text style={styles.pdfText}>Open PDF Payment Receipt</Text>
@@ -253,7 +257,10 @@ export default function PaymentsScreen() {
                   ) : (
                     <TouchableOpacity
                       activeOpacity={0.9}
-                      onPress={() => Linking.openURL(selectedProof.proofUrl)}
+                      onPress={() => {
+                        const safe = sanitizeUrl(selectedProof.proofUrl);
+                        if (safe) Linking.openURL(safe);
+                      }}
                     >
                       <Image
                         source={{ uri: selectedProof.proofUrl }}

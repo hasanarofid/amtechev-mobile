@@ -21,6 +21,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { getInitials } from '../../src/utils/format';
+import { sanitizeUrl } from '../../src/utils/security';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -65,14 +67,7 @@ export default function AdminReviewScreen() {
       if (!raw) return;
       try {
         const u = JSON.parse(raw);
-        if (u?.name) {
-          const parts = u.name.trim().split(/\s+/);
-          setInitials(
-            parts.length >= 2
-              ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-              : u.name.slice(0, 2).toUpperCase()
-          );
-        }
+        setInitials(getInitials(u?.name, 'FN'));
       } catch {
         // keep default
       }
@@ -506,7 +501,13 @@ export default function AdminReviewScreen() {
               </TouchableOpacity>
             </View>
             {proofViewerUrl?.toLowerCase().endsWith('.pdf') ? (
-              <TouchableOpacity style={styles.modalPrimaryBtn} onPress={() => Linking.openURL(proofViewerUrl)}>
+              <TouchableOpacity
+                style={styles.modalPrimaryBtn}
+                onPress={() => {
+                  const safe = sanitizeUrl(proofViewerUrl);
+                  if (safe) Linking.openURL(safe);
+                }}
+              >
                 <Text style={styles.approveText}>Open PDF Proof</Text>
               </TouchableOpacity>
             ) : (

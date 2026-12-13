@@ -19,6 +19,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { getInitials } from '../../src/utils/format';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -68,14 +69,7 @@ export default function AdminAssignScreen() {
       if (!raw) return;
       try {
         const u = JSON.parse(raw);
-        if (u?.name) {
-          const parts = u.name.trim().split(/\s+/);
-          setInitials(
-            parts.length >= 2
-              ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-              : u.name.slice(0, 2).toUpperCase()
-          );
-        }
+        setInitials(getInitials(u?.name, 'AD'));
       } catch {
         // keep default
       }

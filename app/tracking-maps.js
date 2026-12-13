@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
 import { installerService } from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
+import { escapeHtml } from '../src/utils/security';
 
 let WebView = null;
 if (Platform.OS !== 'web') {
@@ -35,7 +36,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 function buildLeafletHtml(installerCoords, customerCoords, customerLabel) {
   const inst = installerCoords || [customerCoords[0] - 0.012, customerCoords[1] - 0.01];
-  const safeLabel = String(customerLabel || 'Customer Site').replace(/'/g, "\\'");
+  const safeLabel = JSON.stringify(escapeHtml(customerLabel || 'Customer Site'));
 
   return `<!DOCTYPE html>
 <html>
@@ -76,7 +77,7 @@ function buildLeafletHtml(installerCoords, customerCoords, customerLabel) {
     });
 
     L.marker(installer, { icon: installerIcon }).addTo(map).bindPopup('Installer EV (You)');
-    L.marker(customer, { icon: evSiteIcon }).addTo(map).bindPopup('${safeLabel}').openPopup();
+    L.marker(customer, { icon: evSiteIcon }).addTo(map).bindPopup(${safeLabel}).openPopup();
     L.polyline([installer, customer], { color: '#217548', weight: 4, dashArray: '7, 7' }).addTo(map);
     map.fitBounds([installer, customer], { padding: [44, 44], maxZoom: 15 });
   </script>
@@ -248,7 +249,15 @@ export default function TrackingMapsScreen() {
                     title="Live Route Map"
                   />
                 ) : (
-                  WebView && <WebView source={{ html: mapHtml }} style={{ flex: 1 }} />
+                  WebView && (
+                    <WebView
+                      source={{ html: mapHtml }}
+                      style={{ flex: 1 }}
+                      originWhitelist={['https://*', 'about:blank']}
+                      allowFileAccess={false}
+                      allowUniversalAccessFromFileURLs={false}
+                    />
+                  )
                 )}
                 <View style={styles.mapBadgeTop}>
                   <Text style={styles.mapBadgeTopText}>

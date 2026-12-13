@@ -1,10 +1,13 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { resolveSafeApiUrl } from '../utils/security';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://amtechev.com/api';
+const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
+const API_URL = resolveSafeApiUrl(process.env.EXPO_PUBLIC_API_URL, { isDev });
 
 const api = axios.create({
   baseURL: API_URL,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
@@ -18,6 +21,18 @@ api.interceptors.request.use(async (config) => {
   }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const status = error?.response?.status;
+    const url = error?.config?.url || '';
+    if (status === 401 && !url.includes('/auth/login')) {
+      await AsyncStorage.multiRemove(['token', 'user']);
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const authService = {
   login: (phone, password) => api.post('/v1/installer/auth/login', { phone, password }),

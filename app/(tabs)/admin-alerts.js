@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { getInitials } from '../../src/utils/format';
 
 export default function AdminAlertsScreen() {
   const router = useRouter();
@@ -28,14 +29,7 @@ export default function AdminAlertsScreen() {
       if (!raw) return;
       try {
         const u = JSON.parse(raw);
-        if (u?.name) {
-          const parts = u.name.trim().split(/\s+/);
-          setInitials(
-            parts.length >= 2
-              ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-              : u.name.slice(0, 2).toUpperCase()
-          );
-        }
+        setInitials(getInitials(u?.name, 'AD'));
       } catch {
         // keep default
       }
