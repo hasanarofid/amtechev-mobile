@@ -75,17 +75,17 @@ export default function AdminReviewScreen() {
   }, []);
 
   const loadClaims = useCallback(async (isRefresh = false) => {
-    if (!isRefresh) setLoading(true);
+    if (!isRefresh && claims.length === 0) setLoading(true);
     try {
       const res = await adminService.getClaims(filter);
       setClaims(res.data?.claims || []);
     } catch {
-      setClaims([]);
+      if (claims.length === 0) setClaims([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [filter]);
+  }, [filter, claims.length]);
 
   useFocusEffect(
     useCallback(() => {
@@ -155,8 +155,8 @@ export default function AdminReviewScreen() {
 
     const res =
       source === 'camera'
-        ? await ImagePicker.launchCameraAsync({ quality: 0.75, mediaTypes: ['images'] })
-        : await ImagePicker.launchImageLibraryAsync({ quality: 0.75, mediaTypes: ['images'] });
+        ? await ImagePicker.launchCameraAsync({ quality: 0.6, mediaTypes: ['images'] })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.6, mediaTypes: ['images'] });
 
     if (!res.canceled && res.assets?.[0]) {
       setPayProofAsset(res.assets[0]);

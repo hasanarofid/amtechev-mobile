@@ -77,18 +77,18 @@ export default function AdminAssignScreen() {
   }, []);
 
   const loadJobs = useCallback(async (isRefresh = false) => {
-    if (!isRefresh) setLoading(true);
+    if (!isRefresh && jobs.length === 0) setLoading(true);
     try {
       const res = await adminService.getJobs(filter);
       setJobs(res.data?.jobs || []);
       setInstallers(res.data?.installers || []);
     } catch {
-      setJobs([]);
+      if (jobs.length === 0) setJobs([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [filter]);
+  }, [filter, jobs.length]);
 
   useFocusEffect(
     useCallback(() => {

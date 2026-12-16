@@ -89,8 +89,8 @@ export default function NotificationDetailScreen() {
 
       const result =
         source === 'camera'
-          ? await ImagePicker.launchCameraAsync({ quality: 0.75, mediaTypes: ['images'] })
-          : await ImagePicker.launchImageLibraryAsync({ quality: 0.75, mediaTypes: ['images'] });
+          ? await ImagePicker.launchCameraAsync({ quality: 0.6, mediaTypes: ['images'] })
+          : await ImagePicker.launchImageLibraryAsync({ quality: 0.6, mediaTypes: ['images'] });
 
       if (result.canceled || !result.assets?.[0]) return;
 
@@ -192,10 +192,10 @@ export default function NotificationDetailScreen() {
 
                 <View style={styles.card}>
                   <View style={styles.evidenceHeader}>
-                    <View>
-                      <Text style={styles.evidenceTitle}>Proof of work (Installation photos)</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.evidenceTitle}>Upload Report and Site Photo</Text>
                       <Text style={styles.evidenceSub}>
-                        Upload site photos so Installation Admin can verify this job.
+                        Upload installation report &amp; site photos for admin verification.
                       </Text>
                     </View>
                     <View style={styles.countBadge}>

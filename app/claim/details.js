@@ -98,7 +98,11 @@ export default function ClaimDetailsScreen() {
                   <Text style={styles.baseTitle}>{r.name}</Text>
                   <Text style={styles.baseVal}>RM{Number(r.default_rate).toFixed(0)}</Text>
                 </View>
-                <Text style={styles.baseSub}>Standard installation base rate</Text>
+                <Text style={styles.baseSub}>
+                  {r.code === 'basic_installation'
+                    ? 'Includes up to 5m cable coverage (after 5m: RM20/meter)'
+                    : 'Standard installation base rate'}
+                </Text>
               </View>
             ))}
 
@@ -135,6 +139,7 @@ export default function ClaimDetailsScreen() {
                       <Text style={styles.label}>{r.name}</Text>
                       <Text style={styles.unitMeta}>
                         RM{Number(r.default_rate).toFixed(0)} / {r.unit_label || 'unit'}
+                        {r.code === 'extra_cable' ? ' · After first 5m basic coverage' : ''}
                       </Text>
                       <View style={styles.stepperRow}>
                         <TouchableOpacity

@@ -74,8 +74,8 @@ export default function PhotosReceiptsScreen() {
 
       const result =
         source === 'camera'
-          ? await ImagePicker.launchCameraAsync({ quality: 0.75, mediaTypes: ['images'] })
-          : await ImagePicker.launchImageLibraryAsync({ quality: 0.75, mediaTypes: ['images'] });
+          ? await ImagePicker.launchCameraAsync({ quality: 0.6, mediaTypes: ['images'] })
+          : await ImagePicker.launchImageLibraryAsync({ quality: 0.6, mediaTypes: ['images'] });
 
       if (result.canceled || !result.assets?.[0]) return;
 
@@ -167,7 +167,7 @@ export default function PhotosReceiptsScreen() {
           <StepHeader title="Photos & receipts" step={3} />
 
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <Text style={styles.h2}>Add proof of work</Text>
+            <Text style={styles.h2}>Upload report &amp; site photo</Text>
             <Text style={styles.sub}>
               Take photos with your phone or choose from gallery for #{job.confirmation_number || job.id}.
             </Text>
@@ -178,7 +178,7 @@ export default function PhotosReceiptsScreen() {
               <>
                 <View style={styles.card}>
                   <View style={styles.rowBetween}>
-                    <Text style={styles.label}>Installation photos</Text>
+                    <Text style={styles.label}>Report &amp; site photos</Text>
                     <Text style={styles.count}>{workPhotos.length} uploaded</Text>
                   </View>
 
