@@ -440,7 +440,7 @@ export default function NotificationDetailScreen() {
               style={styles.reasonInput}
               multiline
               placeholder="Reason (required for Postponed, Cancelled, or Further Assessment)"
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={COLORS.textLight}
               value={statusReason}
               onChangeText={setStatusReason}
             />
@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md,
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.white,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
@@ -508,9 +508,9 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
   content: { padding: SPACING.lg, gap: 16 },
   centerBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 48 },
-  emptyText: { fontSize: 14, color: COLORS.muted },
+  emptyText: { fontSize: 14, color: COLORS.textLight },
   card: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.white,
     borderRadius: RADIUS.lg,
     padding: 18,
     borderWidth: 1,
@@ -518,7 +518,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   detailRow: { gap: 2 },
-  detailLabel: { fontSize: 12, fontWeight: '700', color: COLORS.muted },
+  detailLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
   detailValue: { fontSize: 15, fontWeight: '600', color: COLORS.text },
   primaryBtn: {
     height: 52,
@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   evidenceTitle: { fontSize: 15, fontWeight: '800', color: COLORS.text },
-  evidenceSub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+  evidenceSub: { fontSize: 12, color: COLORS.textLight, marginTop: 2 },
   countBadge: {
     backgroundColor: '#E6F2E9',
     paddingHorizontal: 10,
@@ -571,7 +571,7 @@ const styles = StyleSheet.create({
   fileName: { fontSize: 13, fontWeight: '700', color: COLORS.text },
   fileMeta: { fontSize: 11, fontWeight: '600', color: COLORS.primary },
   actionCard: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.white,
     borderRadius: RADIUS.lg,
     padding: 18,
     borderWidth: 1,
@@ -615,10 +615,11 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalCard: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
+    paddingBottom: 32,
     gap: 12,
   },
   statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
