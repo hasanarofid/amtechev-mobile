@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Linking,
   Modal,
   Platform,
@@ -347,8 +348,11 @@ export default function AdminReviewScreen() {
       </View>
 
       {/* Review Claim Modal */}
-      <Modal visible={Boolean(reviewClaim)} transparent animationType="slide" onRequestClose={() => setReviewClaim(null)}>
-        <View style={styles.modalBackdrop}>
+      <Modal visible={Boolean(reviewClaim)} transparent animationType="fade" onRequestClose={() => setReviewClaim(null)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <View style={styles.rowBetween}>
               <Text style={styles.modalTitle}>#{reviewClaim?.claim_number}</Text>
@@ -431,12 +435,15 @@ export default function AdminReviewScreen() {
               </>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Record Payment Modal */}
-      <Modal visible={Boolean(payClaim)} transparent animationType="slide" onRequestClose={() => setPayClaim(null)}>
-        <View style={styles.modalBackdrop}>
+      <Modal visible={Boolean(payClaim)} transparent animationType="fade" onRequestClose={() => setPayClaim(null)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <View style={styles.rowBetween}>
               <Text style={styles.modalTitle}>Record Payment</Text>
@@ -487,7 +494,7 @@ export default function AdminReviewScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Payment Proof Viewer Modal */}
@@ -652,12 +659,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   revisionText: { color: '#B45309', fontSize: 13, fontWeight: '700' },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: SPACING.l,
+  },
   modalBackdropCenter: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: SPACING.l },
   modalCard: {
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: RADIUS.xl,
-    borderTopRightRadius: RADIUS.xl,
+    borderRadius: RADIUS.xl,
     padding: SPACING.l,
     gap: 12,
     maxHeight: '85%',

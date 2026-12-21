@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   RefreshControl,
@@ -300,8 +301,11 @@ export default function AdminAssignScreen() {
       </View>
 
       {/* Assign Installer Modal */}
-      <Modal visible={Boolean(assignJob)} transparent animationType="slide" onRequestClose={() => setAssignJob(null)}>
-        <View style={styles.modalBackdrop}>
+      <Modal visible={Boolean(assignJob)} transparent animationType="fade" onRequestClose={() => setAssignJob(null)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <View style={styles.rowBetween}>
               <Text style={styles.modalTitle}>Assign Installer</Text>
@@ -354,12 +358,15 @@ export default function AdminAssignScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Verify Installation Modal */}
-      <Modal visible={Boolean(verifyJob)} transparent animationType="slide" onRequestClose={() => setVerifyJob(null)}>
-        <View style={styles.modalBackdrop}>
+      <Modal visible={Boolean(verifyJob)} transparent animationType="fade" onRequestClose={() => setVerifyJob(null)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <View style={styles.rowBetween}>
               <Text style={styles.modalTitle}>Installation Evidence</Text>
@@ -439,7 +446,7 @@ export default function AdminAssignScreen() {
               </>
             )}
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <ModernAlert
@@ -575,16 +582,16 @@ const styles = StyleSheet.create({
   primaryBtnText: { fontSize: 13, fontWeight: '700', color: COLORS.white },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: SPACING.l,
   },
   modalCard: {
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: RADIUS.xl,
-    borderTopRightRadius: RADIUS.xl,
+    borderRadius: RADIUS.xl,
     padding: SPACING.l,
     gap: 12,
-    maxHeight: '82%',
+    maxHeight: '85%',
   },
   modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
   installerList: { maxHeight: 220 },
