@@ -61,9 +61,19 @@ export default function TabLayout() {
         name="overview"
         options={{
           title: 'Home',
-          href: isInstaller || isSuperAdmin ? undefined : null,
+          href: isInstaller ? undefined : null,
           tabBarIcon: ({ focused }) => (
             <TabBarItem focused={focused} label="Home" activeIcon="home" inactiveIcon="home-outline" />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="admin-reports"
+        options={{
+          title: 'Reports',
+          href: isSuperAdmin ? undefined : null,
+          tabBarIcon: ({ focused }) => (
+            <TabBarItem focused={focused} label="Reports" activeIcon="bar-chart" inactiveIcon="bar-chart-outline" />
           ),
         }}
       />

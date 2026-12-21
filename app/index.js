@@ -10,7 +10,9 @@ export default function IndexRoute() {
   const [checking, setChecking] = useState(true);
 
   const navigateByRole = (user) => {
-    if (user?.role === 'installation_admin' || user?.role === 'admin') {
+    if (user?.role === 'admin') {
+      router.replace('/(tabs)/admin-reports');
+    } else if (user?.role === 'installation_admin') {
       router.replace('/(tabs)/admin-assign');
     } else if (user?.role === 'finance_admin') {
       router.replace('/(tabs)/admin-review');
