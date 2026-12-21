@@ -50,11 +50,27 @@ export const installerService = {
     api.post(`/v1/installer/jobs/${confirmationId}/location`, payload),
   getClaimableJobs: () => api.get('/v1/installer/jobs/claimable'),
   getEvidences: (confirmationId) => api.get(`/v1/installer/jobs/${confirmationId}/evidences`),
-  uploadEvidence: (confirmationId, formData) =>
+  uploadEvidence: (confirmationId, formData, onProgress) =>
     api.post(`/v1/installer/jobs/${confirmationId}/evidences`, formData, {
+      timeout: 60000,
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: onProgress
+        ? (evt) => {
+            if (evt.total) {
+              onProgress(Math.round((evt.loaded * 100) / evt.total));
+            }
+          }
+        : undefined,
     }),
   deleteEvidence: (evidenceId) => api.delete(`/v1/installer/evidences/${evidenceId}`),
+  checkInJob: (confirmationId, payload = {}) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/check-in`, payload),
+  updateJobStatus: (confirmationId, payload) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/status`, payload),
+  getSiteInspection: (confirmationId) =>
+    api.get(`/v1/installer/jobs/${confirmationId}/site-inspection`),
+  saveSiteInspection: (confirmationId, payload) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/site-inspection`, payload),
   submitClaim: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
 };

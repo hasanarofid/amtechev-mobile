@@ -11,7 +11,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Modal,
+  TextInput,
+} from 'react-native';
 import ModernAlert from '../src/components/ModernAlert';
 import api, { installerService } from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
@@ -23,6 +28,11 @@ export default function NotificationDetailScreen() {
   const [evidences, setEvidences] = useState([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [statusModal, setStatusModal] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState('in_progress');
+  const [statusReason, setStatusReason] = useState('');
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [alertState, setAlertState] = useState({ visible: false, tone: 'warning', title: '', message: '' });
 
   const loadEvidences = useCallback(async () => {
@@ -145,6 +155,83 @@ export default function NotificationDetailScreen() {
     }
   };
 
+  const handleCheckIn = async () => {
+    if (!job?.id) return;
+    setCheckingIn(true);
+    try {
+      let coords = {};
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (perm.granted) {
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+      }
+      const res = await installerService.checkInJob(job.id, coords);
+      setJob((prev) => ({
+        ...prev,
+        check_in_at: res.data?.data?.check_in_at || new Date().toISOString(),
+        operational_status: res.data?.data?.operational_status || 'in_progress',
+      }));
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Check-In Recorded',
+        message: 'Arrival has been logged. You may now proceed with Site Inspection.',
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Check-In Failed',
+        message: err?.response?.data?.message || 'Unable to record check-in right now.',
+      });
+    } finally {
+      setCheckingIn(false);
+    }
+  };
+
+  const handleSaveStatus = async () => {
+    if (!job?.id) return;
+    const needsReason = ['postponed', 'cancelled', 'further_assessment_required'].includes(selectedStatus);
+    if (needsReason && !statusReason.trim()) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Reason Required',
+        message: 'Please provide a reason for Postponed, Cancelled, or Further Assessment Required.',
+      });
+      return;
+    }
+
+    setUpdatingStatus(true);
+    try {
+      const res = await installerService.updateJobStatus(job.id, {
+        operational_status: selectedStatus,
+        status_reason: statusReason.trim() || undefined,
+      });
+      setJob((prev) => ({
+        ...prev,
+        operational_status: res.data?.operational_status || selectedStatus,
+        status_reason: res.data?.status_reason || statusReason.trim(),
+      }));
+      setStatusModal(false);
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Status Updated',
+        message: `Job status updated to ${selectedStatus.replace(/_/g, ' ').toUpperCase()}.`,
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Update Failed',
+        message: err?.response?.data?.message || 'Unable to update job status.',
+      });
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.viewport}>
@@ -188,6 +275,60 @@ export default function NotificationDetailScreen() {
                     label="Status"
                     value={(job.operational_status || 'assigned').replace(/_/g, ' ').toUpperCase()}
                   />
+                  {job.check_in_at ? (
+                    <DetailRow
+                      label="Checked In"
+                      value={String(job.check_in_at).replace('T', ' ').slice(0, 16)}
+                    />
+                  ) : null}
+                </View>
+
+                <View style={styles.actionCard}>
+                  <Text style={styles.evidenceTitle}>Field Operations Workflow</Text>
+                  <View style={styles.uploadActionsRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.checkInBtn,
+                        (checkingIn || Boolean(job.check_in_at)) && styles.checkedInBtn,
+                      ]}
+                      disabled={checkingIn}
+                      onPress={handleCheckIn}
+                    >
+                      <Ionicons
+                        name={job.check_in_at ? 'checkmark-circle' : 'location-outline'}
+                        size={18}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.primaryBtnText}>
+                        {checkingIn
+                          ? 'Checking In...'
+                          : job.check_in_at
+                          ? 'Checked In'
+                          : 'Check In'}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.statusBtn}
+                      onPress={() => {
+                        setSelectedStatus(job.operational_status || 'in_progress');
+                        setStatusReason(job.status_reason || '');
+                        setStatusModal(true);
+                      }}
+                    >
+                      <Ionicons name="sync-outline" size={18} color={COLORS.text} />
+                      <Text style={styles.statusBtnText}>Update Status</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.inspectionBtn}
+                    onPress={() =>
+                      router.push({ pathname: '/site-inspection', params: { id: String(job.id) } })
+                    }
+                  >
+                    <Ionicons name="clipboard-outline" size={18} color={COLORS.primary} />
+                    <Text style={styles.uploadBtnText}>Open Site Inspection Form</Text>
+                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.card}>
@@ -260,6 +401,62 @@ export default function NotificationDetailScreen() {
           </ScrollView>
         </View>
       </View>
+
+      <Modal visible={statusModal} transparent animationType="slide" onRequestClose={() => setStatusModal(false)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.evidenceHeader}>
+              <Text style={styles.evidenceTitle}>Update Job Status</Text>
+              <TouchableOpacity onPress={() => setStatusModal(false)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.statusGrid}>
+              {[
+                { key: 'in_progress', label: 'In Progress' },
+                { key: 'completed', label: 'Completed' },
+                { key: 'pending', label: 'Pending' },
+                { key: 'postponed', label: 'Postponed' },
+                { key: 'cancelled', label: 'Cancelled' },
+                { key: 'further_assessment_required', label: 'Further Assessment' },
+              ].map((st) => {
+                const active = selectedStatus === st.key;
+                return (
+                  <TouchableOpacity
+                    key={st.key}
+                    style={[styles.statusChip, active && styles.statusChipActive]}
+                    onPress={() => setSelectedStatus(st.key)}
+                  >
+                    <Text style={[styles.statusChipText, active && styles.statusChipTextActive]}>
+                      {st.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TextInput
+              style={styles.reasonInput}
+              multiline
+              placeholder="Reason (required for Postponed, Cancelled, or Further Assessment)"
+              placeholderTextColor={COLORS.muted}
+              value={statusReason}
+              onChangeText={setStatusReason}
+            />
+
+            <TouchableOpacity
+              style={[styles.primaryBtn, updatingStatus && { opacity: 0.6 }]}
+              disabled={updatingStatus}
+              onPress={handleSaveStatus}
+            >
+              <Text style={styles.primaryBtnText}>
+                {updatingStatus ? 'Saving...' : 'Save Status'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <ModernAlert
         visible={alertState.visible}
@@ -373,5 +570,78 @@ const styles = StyleSheet.create({
   },
   fileName: { fontSize: 13, fontWeight: '700', color: COLORS.text },
   fileMeta: { fontSize: 11, fontWeight: '600', color: COLORS.primary },
+  actionCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 10,
+  },
+  checkInBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: COLORS.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  checkedInBtn: { backgroundColor: '#1E3A5F' },
+  statusBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  statusBtnText: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  inspectionBtn: {
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    backgroundColor: '#F3FAF5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalCard: {
+    backgroundColor: COLORS.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    gap: 12,
+  },
+  statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  statusChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: '#F8FAFC',
+  },
+  statusChipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  statusChipText: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+  statusChipTextActive: { color: '#FFFFFF' },
+  reasonInput: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 72,
+    textAlignVertical: 'top',
+    fontSize: 13,
+    color: COLORS.text,
+  },
 });
 
