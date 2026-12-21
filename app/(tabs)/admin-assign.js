@@ -62,6 +62,7 @@ export default function AdminAssignScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const [verifyJob, setVerifyJob] = useState(null);
+  const [previewImageUrl, setPreviewImageUrl] = useState(null);
   const [revisionMode, setRevisionMode] = useState(false);
   const [revisionNotes, setRevisionNotes] = useState('');
 
@@ -484,7 +485,16 @@ export default function AdminAssignScreen() {
                           <Text style={styles.videoLinkText}>Watch Cable Routing Video</Text>
                         </TouchableOpacity>
                       ) : ev.file_url ? (
-                        <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
+                        <TouchableOpacity
+                          activeOpacity={0.9}
+                          onPress={() => {
+                            const safe = sanitizeUrl(ev.file_url);
+                            if (safe) setPreviewImageUrl(safe);
+                          }}
+                        >
+                          <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
+                          <Text style={styles.tapPreviewHint}>Tap photo to zoom</Text>
+                        </TouchableOpacity>
                       ) : null}
                       <Text style={styles.metaSmall} numberOfLines={1}>
                         {ev.original_name || (isVideo ? 'Cable Routing Video' : 'Site photo')}
@@ -542,6 +552,30 @@ export default function AdminAssignScreen() {
             )}
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={Boolean(previewImageUrl)} transparent animationType="fade" onRequestClose={() => setPreviewImageUrl(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Photo Preview</Text>
+              <TouchableOpacity onPress={() => setPreviewImageUrl(null)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            {previewImageUrl ? (
+              <Image source={{ uri: previewImageUrl }} style={styles.zoomImg} resizeMode="contain" />
+            ) : null}
+            <TouchableOpacity
+              style={styles.modalPrimaryBtn}
+              onPress={() => {
+                if (previewImageUrl) Linking.openURL(previewImageUrl);
+              }}
+            >
+              <Text style={styles.primaryBtnText}>Open Full Image</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       <ModernAlert
@@ -764,4 +798,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   videoLinkText: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
+  tapPreviewHint: { fontSize: 11, fontWeight: '600', color: COLORS.primary, marginTop: 4 },
+  zoomImg: { width: '100%', height: 340, borderRadius: RADIUS.m, backgroundColor: '#F3F4F6' },
 });

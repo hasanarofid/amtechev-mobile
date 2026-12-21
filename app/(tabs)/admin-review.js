@@ -382,7 +382,15 @@ export default function AdminReviewScreen() {
                 reviewClaim.evidences.map((ev) => (
                   <View key={ev.id} style={styles.evidenceItem}>
                     {ev.file_url ? (
-                      <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
+                      <TouchableOpacity
+                        activeOpacity={0.9}
+                        onPress={() => {
+                          const safe = sanitizeUrl(ev.file_url);
+                          if (safe) setProofViewerUrl(safe);
+                        }}
+                      >
+                        <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
+                      </TouchableOpacity>
                     ) : null}
                     <Text style={styles.metaSmall} numberOfLines={1}>
                       {ev.evidence_type === 'material_receipt' ? 'Receipt: ' : 'Photo: '}
