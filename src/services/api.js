@@ -37,7 +37,7 @@ api.interceptors.response.use(
 export const authService = {
   login: (phone, password) => api.post('/v1/installer/auth/login', { phone, password }),
   getProfile: () => api.get('/v1/installer/profile'),
-  logout: () => api.post('/v1/installer/auth/logout'),
+  logout: (payload = {}) => api.post('/v1/installer/auth/logout', payload),
 };
 
 export const installerService = {
@@ -75,6 +75,10 @@ export const installerService = {
     api.get(`/v1/installer/jobs/${confirmationId}/completion`),
   saveCompletionReport: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/completion`, payload),
+  getAutoClaimPreview: (confirmationId) =>
+    api.get(`/v1/installer/jobs/${confirmationId}/auto-claim-preview`),
+  submitAutoClaim: (confirmationId, payload) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/auto-claim`, payload),
   submitClaim: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
 };
@@ -90,11 +94,16 @@ export const adminService = {
     api.post(`/v1/admin/jobs/${confirmationId}/review-inspection`, payload),
   getClaims: (status = 'all') => api.get('/v1/admin/claims', { params: { status } }),
   reviewClaim: (claimId, payload) => api.post(`/v1/admin/claims/${claimId}/review`, payload),
+  reviewClaimItem: (claimId, itemId, payload) =>
+    api.post(`/v1/admin/claims/${claimId}/items/${itemId}/review`, payload),
+  addClaimDeduction: (claimId, payload) =>
+    api.post(`/v1/admin/claims/${claimId}/deduction`, payload),
   payClaim: (claimId, formData) =>
     api.post(`/v1/admin/claims/${claimId}/pay`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
   getAlerts: () => api.get('/v1/admin/alerts'),
+  getReports: (params = {}) => api.get('/v1/admin/reports', { params }),
 };
 
 export default api;

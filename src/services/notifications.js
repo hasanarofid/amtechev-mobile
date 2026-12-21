@@ -14,6 +14,26 @@ Notifications.setNotificationHandler({
   }),
 });
 
+export async function getCurrentPushToken() {
+  if (Platform.OS === 'web' || !Device.isDevice) return null;
+  try {
+    const tokenRes = await Notifications.getDevicePushTokenAsync();
+    return tokenRes?.data || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearAppNotifications() {
+  if (Platform.OS === 'web') return;
+  try {
+    await Notifications.dismissAllNotificationsAsync();
+    await Notifications.setBadgeCountAsync(0);
+  } catch {
+    // ignore if unsupported
+  }
+}
+
 export async function setupAppPermissionsAndPush() {
   if (Platform.OS === 'web') return;
 

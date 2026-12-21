@@ -87,6 +87,7 @@ export default function Layout() {
         <Stack.Screen name="admin-job-detail" options={{ headerShown: false }} />
         <Stack.Screen name="site-inspection" options={{ headerShown: false }} />
         <Stack.Screen name="completion-report" options={{ headerShown: false }} />
+        <Stack.Screen name="claim/auto-claim" options={{ headerShown: false }} />
         <Stack.Screen name="tracking-maps" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
       </Stack>

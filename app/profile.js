@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
 import { authService } from '../src/services/api';
+import { clearAppNotifications, getCurrentPushToken } from '../src/services/notifications';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 
 export default function ProfileScreen() {
@@ -22,6 +23,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [cacheNotice, setCacheNotice] = useState(false);
 
   useEffect(() => {
     authService
@@ -46,14 +48,25 @@ export default function ProfileScreen() {
   const performLogout = async () => {
     setConfirmLogout(false);
     try {
-      await authService.logout();
+      const fcmToken = await getCurrentPushToken();
+      await authService.logout(fcmToken ? { fcm_token: fcmToken } : {});
     } catch (_e) {
       // Ignore network failure during logout cleanup
     } finally {
-      await AsyncStorage.removeItem('token');
-      await AsyncStorage.removeItem('user');
+      await clearAppNotifications();
+      await AsyncStorage.clear();
       router.replace('/');
     }
+  };
+
+  const handleClearCache = async () => {
+    const token = await AsyncStorage.getItem('token');
+    const rawUser = await AsyncStorage.getItem('user');
+    await clearAppNotifications();
+    await AsyncStorage.clear();
+    if (token) await AsyncStorage.setItem('token', token);
+    if (rawUser) await AsyncStorage.setItem('user', rawUser);
+    setCacheNotice(true);
   };
 
   const displayName = user?.name || 'Installer';
@@ -126,6 +139,15 @@ export default function ProfileScreen() {
               </View>
 
               <TouchableOpacity
+                style={[styles.logoutBtn, { borderColor: COLORS.border, marginBottom: 10 }]}
+                activeOpacity={0.85}
+                onPress={handleClearCache}
+              >
+                <Ionicons name="trash-outline" size={20} color={COLORS.text} />
+                <Text style={[styles.logoutText, { color: COLORS.text }]}>Clear App Cache &amp; Notifications</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
                 style={styles.logoutBtn}
                 activeOpacity={0.85}
                 onPress={() => setConfirmLogout(true)}
@@ -142,11 +164,20 @@ export default function ProfileScreen() {
         visible={confirmLogout}
         tone="danger"
         title="Log out"
-        message="Are you sure you want to log out from Amtecev Installer?"
+        message="Are you sure you want to log out? Local cache and push notifications for this account will be cleared."
         confirmText="Log out"
         cancelText="Cancel"
         onConfirm={performLogout}
         onCancel={() => setConfirmLogout(false)}
+      />
+
+      <ModernAlert
+        visible={cacheNotice}
+        tone="success"
+        title="Cache Cleared"
+        message="Local storage cache and notification tray badges have been cleared."
+        confirmText="OK"
+        onConfirm={() => setCacheNotice(false)}
       />
     </SafeAreaView>
   );

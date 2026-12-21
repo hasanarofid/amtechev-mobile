@@ -45,6 +45,7 @@ const LoginScreen = ({ navigation, onLoginSuccess }) => {
     setLoading(true);
     try {
       const response = await authService.login(trimmedLogin, password);
+      await AsyncStorage.multiRemove(['token', 'user']);
       await AsyncStorage.setItem('token', response.data.token);
       if (response.data?.user) {
         await AsyncStorage.setItem('user', JSON.stringify(response.data.user));

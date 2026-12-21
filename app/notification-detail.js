@@ -338,6 +338,19 @@ export default function NotificationDetailScreen() {
                     <Ionicons name="checkmark-done-outline" size={18} color={COLORS.primary} />
                     <Text style={styles.uploadBtnText}>Open Completion &amp; EV Config</Text>
                   </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.inspectionBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/claim/auto-claim',
+                        params: { id: String(job.id), ref_no: job.ref_no || '' },
+                      })
+                    }
+                  >
+                    <Ionicons name="receipt-outline" size={18} color={COLORS.primary} />
+                    <Text style={styles.uploadBtnText}>Submit Auto-Claim</Text>
+                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.card}>

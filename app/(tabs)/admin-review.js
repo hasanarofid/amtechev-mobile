@@ -63,6 +63,13 @@ export default function AdminReviewScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [alertState, setAlertState] = useState({ visible: false, tone: 'success', title: '', message: '' });
 
+  const [deductModalVisible, setDeductModalVisible] = useState(false);
+  const [deductDesc, setDeductDesc] = useState('');
+  const [deductAmount, setDeductAmount] = useState('');
+
+  const [itemRejectTarget, setItemRejectTarget] = useState(null);
+  const [itemRejectReason, setItemRejectReason] = useState('');
+
   useEffect(() => {
     AsyncStorage.getItem('user').then((raw) => {
       if (!raw) return;
@@ -132,6 +139,71 @@ export default function AdminReviewScreen() {
         tone: 'danger',
         title: 'Review Failed',
         message: err?.response?.data?.message || 'Unable to update claim status.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const refreshSelectedClaim = async (claimId) => {
+    const res = await adminService.getClaims(filter);
+    const updatedList = res.data?.claims || [];
+    setClaims(updatedList);
+    const found = updatedList.find((c) => c.id === claimId);
+    if (found) setReviewClaim(found);
+  };
+
+  const handleItemDecision = async (item, itemStatus, reason = '') => {
+    if (!reviewClaim) return;
+    setSubmitting(true);
+    try {
+      await adminService.reviewClaimItem(reviewClaim.id, item.id, {
+        item_status: itemStatus,
+        rejection_reason: itemStatus === 'rejected' ? reason.trim() : undefined,
+      });
+      setItemRejectTarget(null);
+      setItemRejectReason('');
+      await refreshSelectedClaim(reviewClaim.id);
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Item Update Failed',
+        message: err?.response?.data?.message || 'Unable to update claim item.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAddDeduction = async () => {
+    if (!reviewClaim) return;
+    const amt = parseFloat(deductAmount);
+    if (!deductDesc.trim() || !Number.isFinite(amt) || amt <= 0) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Invalid Deduction',
+        message: 'Please enter a description and positive RM amount.',
+      });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await adminService.addClaimDeduction(reviewClaim.id, {
+        description: deductDesc.trim(),
+        amount: amt,
+      });
+      setDeductModalVisible(false);
+      setDeductDesc('');
+      setDeductAmount('');
+      await refreshSelectedClaim(reviewClaim.id);
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Deduction Failed',
+        message: err?.response?.data?.message || 'Unable to apply deduction.',
       });
     } finally {
       setSubmitting(false);
@@ -364,14 +436,86 @@ export default function AdminReviewScreen() {
               {reviewClaim?.installer_name} · RM{Number(reviewClaim?.total_amount || 0).toFixed(2)}
             </Text>
 
+            <View style={styles.breakdownBar}>
+              <Text style={styles.breakdownText}>
+                Labour: RM{Number(reviewClaim?.labour_total || 0).toFixed(2)}
+              </Text>
+              <Text style={styles.breakdownText}>
+                Material: RM{Number(reviewClaim?.material_total || 0).toFixed(2)}
+              </Text>
+              <Text style={styles.breakdownText}>
+                Mileage ({Number(reviewClaim?.mileage_km || 0).toFixed(1)}km): RM
+                {Number(reviewClaim?.mileage_amount || 0).toFixed(2)}
+              </Text>
+            </View>
+
             <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
-              <Text style={styles.sectionLabel}>CLAIM ITEMS</Text>
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionLabel}>CLAIM ITEMS</Text>
+                {reviewClaim && reviewClaim.status !== 'paid' ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setDeductDesc('');
+                      setDeductAmount('');
+                      setDeductModalVisible(true);
+                    }}
+                  >
+                    <Text style={styles.deductLink}>+ Add Deduction</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
               {(reviewClaim?.items || []).map((it) => (
                 <View key={it.id} style={styles.itemRow}>
-                  <Text style={styles.itemDesc}>
-                    {it.description} ({it.quantity}×)
-                  </Text>
-                  <Text style={styles.itemAmt}>RM{Number(it.subtotal || 0).toFixed(2)}</Text>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text
+                      style={[
+                        styles.itemDesc,
+                        it.item_status === 'rejected' && { textDecorationLine: 'line-through', color: COLORS.textLight },
+                      ]}
+                    >
+                      {it.description} ({it.quantity}×)
+                    </Text>
+                    {it.supplier_name ? (
+                      <Text style={styles.metaSmall}>
+                        {it.supplier_name} · {it.purchase_reason || 'Material purchase'}
+                      </Text>
+                    ) : null}
+                    {it.item_status === 'rejected' && it.rejection_reason ? (
+                      <Text style={[styles.metaSmall, { color: COLORS.danger }]}>
+                        Rejected: {it.rejection_reason}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    <Text style={styles.itemAmt}>RM{Number(it.subtotal || 0).toFixed(2)}</Text>
+                    {reviewClaim?.status !== 'paid' && it.item_group === 'material' ? (
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <TouchableOpacity
+                          disabled={submitting}
+                          onPress={() => handleItemDecision(it, 'approved')}
+                        >
+                          <Ionicons
+                            name={it.item_status === 'approved' ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                            size={18}
+                            color={COLORS.primary}
+                          />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          disabled={submitting}
+                          onPress={() => {
+                            setItemRejectTarget(it);
+                            setItemRejectReason('');
+                          }}
+                        >
+                          <Ionicons
+                            name={it.item_status === 'rejected' ? 'close-circle' : 'close-circle-outline'}
+                            size={18}
+                            color={COLORS.danger}
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+                  </View>
                 </View>
               ))}
 
@@ -539,6 +683,88 @@ export default function AdminReviewScreen() {
         message={alertState.message}
         onConfirm={() => setAlertState({ visible: false, tone: 'success', title: '', message: '' })}
       />
+
+      {/* Authorised Deduction Center Modal */}
+      <Modal
+        visible={deductModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeductModalVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdropCenter}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Apply Authorised Deduction</Text>
+              <TouchableOpacity onPress={() => setDeductModalVisible(false)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Deduction reason / description"
+              placeholderTextColor={COLORS.textLight}
+              value={deductDesc}
+              onChangeText={setDeductDesc}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Amount (RM)"
+              placeholderTextColor={COLORS.textLight}
+              keyboardType="decimal-pad"
+              value={deductAmount}
+              onChangeText={setDeductAmount}
+            />
+            <TouchableOpacity
+              style={[styles.modalPrimaryBtn, submitting && { opacity: 0.6 }]}
+              disabled={submitting}
+              onPress={handleAddDeduction}
+            >
+              <Text style={styles.approveText}>{submitting ? 'Applying...' : 'Apply Deduction'}</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Reject Material Item Center Modal */}
+      <Modal
+        visible={Boolean(itemRejectTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setItemRejectTarget(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdropCenter}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Reject Material Item</Text>
+              <TouchableOpacity onPress={() => setItemRejectTarget(null)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.meta}>{itemRejectTarget?.description}</Text>
+            <TextInput
+              style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]}
+              multiline
+              placeholder="Reason for rejecting this item..."
+              placeholderTextColor={COLORS.textLight}
+              value={itemRejectReason}
+              onChangeText={setItemRejectReason}
+            />
+            <TouchableOpacity
+              style={[styles.modalPrimaryBtn, { backgroundColor: COLORS.danger }, submitting && { opacity: 0.6 }]}
+              disabled={submitting}
+              onPress={() => handleItemDecision(itemRejectTarget, 'rejected', itemRejectReason)}
+            >
+              <Text style={styles.approveText}>{submitting ? 'Saving...' : 'Confirm Reject Item'}</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -720,4 +946,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   viewerImg: { width: '100%', height: 320, borderRadius: RADIUS.m, backgroundColor: '#F3F4F6' },
+  breakdownBar: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: RADIUS.m,
+    padding: 8,
+    gap: 2,
+  },
+  breakdownText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
+  deductLink: { fontSize: 12, fontWeight: '700', color: COLORS.danger },
 });
