@@ -93,9 +93,15 @@ export default function AdminAlertsScreen() {
                     key={item.id}
                     style={[styles.card, styles.cardUnread]}
                     activeOpacity={0.8}
-                    onPress={() =>
-                      router.push(isFinance ? '/(tabs)/admin-review' : '/(tabs)/admin-assign')
-                    }
+                    onPress={() => {
+                      if (isFinance) {
+                        router.push('/(tabs)/admin-review');
+                      } else if (item.confirmation_id) {
+                        router.push({ pathname: '/admin-job-detail', params: { id: String(item.confirmation_id) } });
+                      } else {
+                        router.push('/(tabs)/admin-assign');
+                      }
+                    }}
                   >
                     <View style={styles.rowBetween}>
                       <View style={[styles.badge, isFinance ? styles.badgeAmber : styles.badgeGreen]}>

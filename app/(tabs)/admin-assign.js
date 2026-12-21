@@ -291,17 +291,24 @@ export default function AdminAssignScreen() {
 
                 return (
                   <View key={job.id} style={styles.card}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.kicker}>#{job.reference_number || job.id}</Text>
-                      <View style={[styles.statusPill, { backgroundColor: st.bg }]}>
-                        <Text style={[styles.statusText, { color: st.color }]}>{st.label}</Text>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onPress={() =>
+                        router.push({ pathname: '/admin-job-detail', params: { id: String(job.id) } })
+                      }
+                    >
+                      <View style={styles.rowBetween}>
+                        <Text style={styles.kicker}>#{job.reference_number || job.id} · View Full Details →</Text>
+                        <View style={[styles.statusPill, { backgroundColor: st.bg }]}>
+                          <Text style={[styles.statusText, { color: st.color }]}>{st.label}</Text>
+                        </View>
                       </View>
-                    </View>
 
-                    <Text style={styles.jobTitle}>{job.customer_name || 'Customer'}</Text>
-                    <Text style={styles.meta} numberOfLines={2}>
-                      {job.installation_address || '-'}
-                    </Text>
+                      <Text style={styles.jobTitle}>{job.customer_name || 'Customer'}</Text>
+                      <Text style={styles.meta} numberOfLines={2}>
+                        {job.installation_address || '-'}
+                      </Text>
+                    </TouchableOpacity>
                     <Text style={styles.metaSmall}>
                       {job.installation_date || '-'} · {job.wallbox_power || '-'} · {evCount} file(s)
                       {job.site_inspection ? ` · Insp: ${String(job.site_inspection.review_status || 'submitted').toUpperCase()}` : ''}

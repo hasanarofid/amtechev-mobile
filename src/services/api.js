@@ -81,6 +81,7 @@ export const installerService = {
 
 export const adminService = {
   getJobs: (status = 'all') => api.get('/v1/admin/jobs', { params: { status } }),
+  getJobDetail: (confirmationId) => api.get(`/v1/admin/jobs/${confirmationId}`),
   assignInstaller: (confirmationId, payload) =>
     api.post(`/v1/admin/jobs/${confirmationId}/assign`, payload),
   verifyInstallation: (confirmationId, payload) =>

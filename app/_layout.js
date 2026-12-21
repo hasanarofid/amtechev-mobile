@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { COLORS } from '../src/styles/theme';
@@ -14,8 +15,30 @@ export default function Layout() {
 
     if (Platform.OS === 'web') return undefined;
 
-    const openTarget = (data) => {
+    const openTarget = async (data) => {
       const targetId = data?.confirmation_id || data?.job_id;
+      let role = 'installer';
+      try {
+        const raw = await AsyncStorage.getItem('user');
+        if (raw) role = JSON.parse(raw)?.role || 'installer';
+      } catch {
+        // fallback to installer
+      }
+
+      if (role === 'admin' || role === 'installation_admin') {
+        if (targetId) {
+          router.push({ pathname: '/admin-job-detail', params: { id: String(targetId) } });
+        } else {
+          router.push('/(tabs)/admin-alerts');
+        }
+        return;
+      }
+
+      if (role === 'finance_admin') {
+        router.push('/(tabs)/admin-review');
+        return;
+      }
+
       if (targetId) {
         router.push({ pathname: '/notification-detail', params: { id: String(targetId) } });
       } else {
@@ -61,6 +84,9 @@ export default function Layout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ headerShown: false }} />
         <Stack.Screen name="notification-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="admin-job-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="site-inspection" options={{ headerShown: false }} />
+        <Stack.Screen name="completion-report" options={{ headerShown: false }} />
         <Stack.Screen name="tracking-maps" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
       </Stack>
@@ -69,11 +95,27 @@ export default function Layout() {
         <TouchableOpacity
           style={styles.banner}
           activeOpacity={0.9}
-          onPress={() => {
+          onPress={async () => {
             const data = banner.data;
             setBanner(null);
             const targetId = data?.confirmation_id || data?.job_id;
-            if (targetId) {
+            let role = 'installer';
+            try {
+              const raw = await AsyncStorage.getItem('user');
+              if (raw) role = JSON.parse(raw)?.role || 'installer';
+            } catch {
+              // fallback
+            }
+
+            if (role === 'admin' || role === 'installation_admin') {
+              if (targetId) {
+                router.push({ pathname: '/admin-job-detail', params: { id: String(targetId) } });
+              } else {
+                router.push('/(tabs)/admin-alerts');
+              }
+            } else if (role === 'finance_admin') {
+              router.push('/(tabs)/admin-review');
+            } else if (targetId) {
               router.push({ pathname: '/notification-detail', params: { id: String(targetId) } });
             } else {
               router.push('/notifications');
