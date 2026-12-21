@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -13,10 +16,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  Modal,
-  TextInput,
-} from 'react-native';
 import ModernAlert from '../src/components/ModernAlert';
 import api, { installerService } from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
@@ -402,8 +401,11 @@ export default function NotificationDetailScreen() {
         </View>
       </View>
 
-      <Modal visible={statusModal} transparent animationType="slide" onRequestClose={() => setStatusModal(false)}>
-        <View style={styles.modalBackdrop}>
+      <Modal visible={statusModal} transparent animationType="fade" onRequestClose={() => setStatusModal(false)}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
           <View style={styles.modalCard}>
             <View style={styles.evidenceHeader}>
               <Text style={styles.evidenceTitle}>Update Job Status</Text>
@@ -455,7 +457,7 @@ export default function NotificationDetailScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <ModernAlert
@@ -613,13 +615,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: 20,
+  },
   modalCard: {
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderRadius: 20,
     padding: 20,
-    paddingBottom: 32,
     gap: 12,
   },
   statusGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
