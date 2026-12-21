@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   RefreshControl,
@@ -21,6 +22,7 @@ import ModernAlert from '../../src/components/ModernAlert';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 import { getInitials } from '../../src/utils/format';
+import { sanitizeUrl } from '../../src/utils/security';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
@@ -177,6 +179,44 @@ export default function AdminAssignScreen() {
     }
   };
 
+  const handleInspectionReview = async (decision) => {
+    if (!verifyJob) return;
+    if ((decision === 'revision_required' || decision === 'rejected') && !revisionNotes.trim()) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Notes Required',
+        message: 'Please enter review notes before requesting revision or rejecting.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await adminService.reviewSiteInspection(verifyJob.id, {
+        decision,
+        review_notes: revisionNotes.trim() || undefined,
+      });
+      setVerifyJob(null);
+      await loadJobs(true);
+      setAlertState({
+        visible: true,
+        tone: decision === 'approved' ? 'success' : 'warning',
+        title: 'Site Inspection Updated',
+        message: res.data?.message || 'Site Inspection review saved.',
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Review Failed',
+        message: err?.response?.data?.message || 'Unable to update Site Inspection.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.viewport}>
@@ -262,7 +302,8 @@ export default function AdminAssignScreen() {
                       {job.installation_address || '-'}
                     </Text>
                     <Text style={styles.metaSmall}>
-                      {job.installation_date || '-'} · {job.wallbox_power || '-'} · {evCount} photo(s)
+                      {job.installation_date || '-'} · {job.wallbox_power || '-'} · {evCount} file(s)
+                      {job.site_inspection ? ` · Insp: ${String(job.site_inspection.review_status || 'submitted').toUpperCase()}` : ''}
                     </Text>
 
                     <View style={styles.assignedRow}>
@@ -379,6 +420,46 @@ export default function AdminAssignScreen() {
             </Text>
 
             <ScrollView style={styles.evidenceList} showsVerticalScrollIndicator={false}>
+              {verifyJob?.site_inspection ? (
+                <View style={styles.inspBox}>
+                  <Text style={styles.inspTitle}>
+                    Site Inspection ({String(verifyJob.site_inspection.review_status || 'submitted').toUpperCase()})
+                  </Text>
+                  <Text style={styles.metaSmall}>
+                    Phase: {verifyJob.site_inspection.supply_phase === 'three_phase' ? 'Three Phase' : 'Single Phase'} · TNB: {String(verifyJob.site_inspection.tnb_upgrade_assessment || '-').replace(/_/g, ' ').toUpperCase()}
+                  </Text>
+                  <Text style={styles.metaSmall}>
+                    Wallbox: {verifyJob.site_inspection.proposed_wallbox_location || '-'} · Est: {verifyJob.site_inspection.est_cable_length_m || '-'}m
+                  </Text>
+                  {verifyJob.site_inspection.review_status !== 'approved' && (
+                    <View style={[styles.btnRow, { marginTop: 8 }]}>
+                      <TouchableOpacity
+                        style={styles.revisionBtn}
+                        disabled={submitting}
+                        onPress={() => {
+                          if (!revisionMode) {
+                            setRevisionMode(true);
+                          } else {
+                            handleInspectionReview('revision_required');
+                          }
+                        }}
+                      >
+                        <Text style={styles.revisionBtnText}>
+                          {revisionMode ? 'Submit Insp. Rev' : 'Insp. Revision'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.modalVerifyBtn}
+                        disabled={submitting}
+                        onPress={() => handleInspectionReview('approved')}
+                      >
+                        <Text style={styles.primaryBtnText}>Approve Insp.</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+
               {!verifyJob?.evidences?.length ? (
                 <View style={styles.emptyEvidence}>
                   <Ionicons name="images-outline" size={28} color={COLORS.textLight} />
@@ -387,16 +468,30 @@ export default function AdminAssignScreen() {
                   </Text>
                 </View>
               ) : (
-                verifyJob.evidences.map((ev) => (
-                  <View key={ev.id} style={styles.evidenceItem}>
-                    {ev.file_url ? (
-                      <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
-                    ) : null}
-                    <Text style={styles.metaSmall} numberOfLines={1}>
-                      {ev.original_name || 'Site photo'}
-                    </Text>
-                  </View>
-                ))
+                verifyJob.evidences.map((ev) => {
+                  const isVideo = ev.media_type === 'video' || ev.category === 'routing_video';
+                  return (
+                    <View key={ev.id} style={styles.evidenceItem}>
+                      {isVideo && ev.file_url ? (
+                        <TouchableOpacity
+                          style={styles.videoLinkBtn}
+                          onPress={() => {
+                            const safe = sanitizeUrl(ev.file_url);
+                            if (safe) Linking.openURL(safe);
+                          }}
+                        >
+                          <Ionicons name="videocam-outline" size={18} color={COLORS.primary} />
+                          <Text style={styles.videoLinkText}>Watch Cable Routing Video</Text>
+                        </TouchableOpacity>
+                      ) : ev.file_url ? (
+                        <Image source={{ uri: ev.file_url }} style={styles.evidenceImg} resizeMode="cover" />
+                      ) : null}
+                      <Text style={styles.metaSmall} numberOfLines={1}>
+                        {ev.original_name || (isVideo ? 'Cable Routing Video' : 'Site photo')}
+                      </Text>
+                    </View>
+                  );
+                })
               )}
             </ScrollView>
 
@@ -647,4 +742,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  inspBox: {
+    backgroundColor: '#F3FAF5',
+    borderWidth: 1,
+    borderColor: '#C5E1CE',
+    borderRadius: RADIUS.m,
+    padding: 12,
+    marginBottom: 12,
+    gap: 4,
+  },
+  inspTitle: { fontSize: 13, fontWeight: '800', color: COLORS.primary },
+  videoLinkBtn: {
+    height: 44,
+    borderRadius: RADIUS.m,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    backgroundColor: '#F3FAF5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  videoLinkText: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
 });

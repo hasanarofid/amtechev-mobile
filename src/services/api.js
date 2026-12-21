@@ -81,6 +81,8 @@ export const adminService = {
     api.post(`/v1/admin/jobs/${confirmationId}/assign`, payload),
   verifyInstallation: (confirmationId, payload) =>
     api.post(`/v1/admin/jobs/${confirmationId}/verify`, payload),
+  reviewSiteInspection: (confirmationId, payload) =>
+    api.post(`/v1/admin/jobs/${confirmationId}/review-inspection`, payload),
   getClaims: (status = 'all') => api.get('/v1/admin/claims', { params: { status } }),
   reviewClaim: (claimId, payload) => api.post(`/v1/admin/claims/${claimId}/review`, payload),
   payClaim: (claimId, formData) =>
