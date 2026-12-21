@@ -88,6 +88,7 @@ export default function AdminAlertsScreen() {
             ) : (
               alerts.map((item) => {
                 const isFinance = item.category === 'finance';
+                const isWarranty = item.category === 'warranty';
                 return (
                   <TouchableOpacity
                     key={item.id}
@@ -96,6 +97,11 @@ export default function AdminAlertsScreen() {
                     onPress={() => {
                       if (isFinance) {
                         router.push('/(tabs)/admin-review');
+                      } else if (isWarranty && item.warranty_id) {
+                        router.push({
+                          pathname: '/admin-warranty-detail',
+                          params: { type: item.warranty_type || 'registration', id: String(item.warranty_id) },
+                        });
                       } else if (item.confirmation_id) {
                         router.push({ pathname: '/admin-job-detail', params: { id: String(item.confirmation_id) } });
                       } else {
@@ -104,11 +110,11 @@ export default function AdminAlertsScreen() {
                     }}
                   >
                     <View style={styles.rowBetween}>
-                      <View style={[styles.badge, isFinance ? styles.badgeAmber : styles.badgeGreen]}>
+                      <View style={[styles.badge, isFinance || isWarranty ? styles.badgeAmber : styles.badgeGreen]}>
                         <Text
                           style={[
                             styles.badgeText,
-                            { color: isFinance ? COLORS.warning : COLORS.primary },
+                            { color: isFinance || isWarranty ? COLORS.warning : COLORS.primary },
                           ]}
                         >
                           {item.badge}

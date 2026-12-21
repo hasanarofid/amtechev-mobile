@@ -104,6 +104,9 @@ export const adminService = {
     }),
   getAlerts: () => api.get('/v1/admin/alerts'),
   getReports: (params = {}) => api.get('/v1/admin/reports', { params }),
+  getWarrantyDetail: (type, id) => api.get(`/v1/admin/warranty/${type}/${id}`),
+  updateWarrantyStatus: (type, id, payload) =>
+    api.post(`/v1/admin/warranty/${type}/${id}/status`, payload),
 };
 
 export default api;

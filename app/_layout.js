@@ -26,7 +26,12 @@ export default function Layout() {
       }
 
       if (role === 'admin' || role === 'installation_admin') {
-        if (targetId) {
+        if ((data?.type === 'warranty_registration' || data?.type === 'warranty_inspection') && data?.warranty_id) {
+          router.push({
+            pathname: '/admin-warranty-detail',
+            params: { type: data?.warranty_type || 'registration', id: String(data.warranty_id) },
+          });
+        } else if (targetId) {
           router.push({ pathname: '/admin-job-detail', params: { id: String(targetId) } });
         } else {
           router.push('/(tabs)/admin-alerts');
@@ -85,6 +90,7 @@ export default function Layout() {
         <Stack.Screen name="notifications" options={{ headerShown: false }} />
         <Stack.Screen name="notification-detail" options={{ headerShown: false }} />
         <Stack.Screen name="admin-job-detail" options={{ headerShown: false }} />
+        <Stack.Screen name="admin-warranty-detail" options={{ headerShown: false }} />
         <Stack.Screen name="site-inspection" options={{ headerShown: false }} />
         <Stack.Screen name="completion-report" options={{ headerShown: false }} />
         <Stack.Screen name="claim/auto-claim" options={{ headerShown: false }} />
@@ -109,7 +115,12 @@ export default function Layout() {
             }
 
             if (role === 'admin' || role === 'installation_admin') {
-              if (targetId) {
+              if ((data?.type === 'warranty_registration' || data?.type === 'warranty_inspection') && data?.warranty_id) {
+                router.push({
+                  pathname: '/admin-warranty-detail',
+                  params: { type: data?.warranty_type || 'registration', id: String(data.warranty_id) },
+                });
+              } else if (targetId) {
                 router.push({ pathname: '/admin-job-detail', params: { id: String(targetId) } });
               } else {
                 router.push('/(tabs)/admin-alerts');
