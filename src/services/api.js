@@ -71,6 +71,10 @@ export const installerService = {
     api.get(`/v1/installer/jobs/${confirmationId}/site-inspection`),
   saveSiteInspection: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/site-inspection`, payload),
+  getCompletionReport: (confirmationId) =>
+    api.get(`/v1/installer/jobs/${confirmationId}/completion`),
+  saveCompletionReport: (confirmationId, payload) =>
+    api.post(`/v1/installer/jobs/${confirmationId}/completion`, payload),
   submitClaim: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
 };

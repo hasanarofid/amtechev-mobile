@@ -328,6 +328,16 @@ export default function NotificationDetailScreen() {
                     <Ionicons name="clipboard-outline" size={18} color={COLORS.primary} />
                     <Text style={styles.uploadBtnText}>Open Site Inspection Form</Text>
                   </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.inspectionBtn}
+                    onPress={() =>
+                      router.push({ pathname: '/completion-report', params: { id: String(job.id) } })
+                    }
+                  >
+                    <Ionicons name="checkmark-done-outline" size={18} color={COLORS.primary} />
+                    <Text style={styles.uploadBtnText}>Open Completion &amp; EV Config</Text>
+                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.card}>
