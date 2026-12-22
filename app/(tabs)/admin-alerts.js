@@ -13,9 +13,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
+import Select2FilterBar from '../../src/components/Select2FilterBar';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
-import { getInitials } from '../../src/utils/format';
+import { getInitials, matchesDateFilter } from '../../src/utils/format';
+
+const ALERT_CATEGORIES = [
+  { key: 'all', label: 'All Categories' },
+  { key: 'ops', label: 'Operations' },
+  { key: 'finance', label: 'Finance' },
+  { key: 'warranty', label: 'Warranty' },
+];
 
 export default function AdminAlertsScreen() {
   const router = useRouter();
@@ -23,6 +31,9 @@ export default function AdminAlertsScreen() {
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('all');
+  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
 
   useEffect(() => {
     AsyncStorage.getItem('user').then((raw) => {
@@ -70,6 +81,18 @@ export default function AdminAlertsScreen() {
             </TouchableOpacity>
           </View>
 
+          <Select2FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search alert, ref #, customer..."
+            dateFilter={dateFilter}
+            onDateChange={setDateFilter}
+            selectLabel="Category"
+            selectOptions={ALERT_CATEGORIES}
+            selectValue={category}
+            onSelectChange={setCategory}
+          />
+
           <ScrollView
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
@@ -79,14 +102,28 @@ export default function AdminAlertsScreen() {
           >
             {loading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
-            ) : alerts.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="checkmark-circle-outline" size={32} color={COLORS.primary} />
-                <Text style={styles.emptyTitle}>All caught up</Text>
-                <Text style={styles.sub}>No pending operations or finance alerts.</Text>
-              </View>
-            ) : (
-              alerts.map((item) => {
+            ) : (() => {
+              const q = search.trim().toLowerCase();
+              const filteredAlerts = alerts.filter((item) => {
+                if (category !== 'all' && item.category !== category) return false;
+                if (!matchesDateFilter(item.timestamp, dateFilter)) return false;
+                if (!q) return true;
+                return `${item.title || ''} ${item.subtitle || ''} ${item.badge || ''}`
+                  .toLowerCase()
+                  .includes(q);
+              });
+
+              if (filteredAlerts.length === 0) {
+                return (
+                  <View style={styles.emptyCard}>
+                    <Ionicons name="checkmark-circle-outline" size={32} color={COLORS.primary} />
+                    <Text style={styles.emptyTitle}>No matching alerts</Text>
+                    <Text style={styles.sub}>Try adjusting your search, category, or date filter.</Text>
+                  </View>
+                );
+              }
+
+              return filteredAlerts.map((item) => {
                 const isFinance = item.category === 'finance';
                 const isWarranty = item.category === 'warranty';
                 return (
@@ -128,8 +165,8 @@ export default function AdminAlertsScreen() {
                     <Text style={styles.sub}>{item.subtitle}</Text>
                   </TouchableOpacity>
                 );
-              })
-            )}
+              });
+            })()}
           </ScrollView>
         </View>
       </View>

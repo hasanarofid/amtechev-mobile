@@ -19,9 +19,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
+import Select2FilterBar from '../../src/components/Select2FilterBar';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
-import { getInitials } from '../../src/utils/format';
+import { getInitials, matchesDateFilter } from '../../src/utils/format';
 import { sanitizeUrl } from '../../src/utils/security';
 
 const FILTERS = [
@@ -51,6 +52,9 @@ export default function AdminAssignScreen() {
   const router = useRouter();
   const [initials, setInitials] = useState('AD');
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [installerFilter, setInstallerFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
   const [jobs, setJobs] = useState([]);
   const [installers, setInstallers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -268,6 +272,22 @@ export default function AdminAssignScreen() {
             </ScrollView>
           </View>
 
+          <Select2FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search ref #, customer, address..."
+            dateFilter={dateFilter}
+            onDateChange={setDateFilter}
+            selectLabel="Installer"
+            selectOptions={[
+              { key: 'all', label: 'All Installers' },
+              { key: 'unassigned', label: 'Unassigned Only' },
+              ...installers.map((inst) => ({ key: String(inst.id), label: inst.name })),
+            ]}
+            selectValue={installerFilter}
+            onSelectChange={setInstallerFilter}
+          />
+
           <ScrollView
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
@@ -277,14 +297,35 @@ export default function AdminAssignScreen() {
           >
             {loading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
-            ) : jobs.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="briefcase-outline" size={32} color={COLORS.textLight} />
-                <Text style={styles.emptyTitle}>No installation jobs</Text>
-                <Text style={styles.emptySub}>Pull down to refresh or switch filter.</Text>
-              </View>
-            ) : (
-              jobs.map((job) => {
+            ) : (() => {
+              const q = search.trim().toLowerCase();
+              const filteredJobs = jobs.filter((job) => {
+                if (!matchesDateFilter(job.installation_date || job.created_at, dateFilter)) return false;
+                if (installerFilter === 'unassigned') {
+                  if ((job.assigned_installers || []).length > 0) return false;
+                } else if (installerFilter !== 'all') {
+                  const hasInst = (job.assigned_installers || []).some(
+                    (a) => String(a.id) === String(installerFilter)
+                  );
+                  if (!hasInst) return false;
+                }
+                if (!q) return true;
+                return `${job.reference_number || ''} ${job.customer_name || ''} ${job.installation_address || ''}`
+                  .toLowerCase()
+                  .includes(q);
+              });
+
+              if (filteredJobs.length === 0) {
+                return (
+                  <View style={styles.emptyCard}>
+                    <Ionicons name="briefcase-outline" size={32} color={COLORS.textLight} />
+                    <Text style={styles.emptyTitle}>No installation jobs</Text>
+                    <Text style={styles.emptySub}>Try adjusting your search, date, or installer filter.</Text>
+                  </View>
+                );
+              }
+
+              return filteredJobs.map((job) => {
                 const st = STATUS_META[job.operational_status] || STATUS_META.pending_assignment;
                 const lead = job.assignments?.find((a) => a.job_role === 'lead') || job.assignments?.[0];
                 const evCount = job.evidences?.length || 0;
@@ -343,8 +384,8 @@ export default function AdminAssignScreen() {
                     </View>
                   </View>
                 );
-              })
-            )}
+              });
+            })()}
           </ScrollView>
         </View>
       </View>

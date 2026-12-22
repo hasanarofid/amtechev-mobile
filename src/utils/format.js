@@ -29,6 +29,24 @@ export function formatShortDate(value, fallback = '-') {
 }
 
 /**
+ * Check whether an ISO/YYYY-MM-DD date string matches a ModernDateFilter state.
+ */
+export function matchesDateFilter(dateStr, dateFilter) {
+  if (!dateFilter) return true;
+  const { month, from, to } = dateFilter;
+  if (!month && !(from && to)) return true;
+  if (!dateStr) return false;
+  const short = String(dateStr).trim().slice(0, 10);
+  if (from && to) {
+    return short >= from && short <= to;
+  }
+  if (month) {
+    return short.startsWith(month);
+  }
+  return true;
+}
+
+/**
  * Calculate total claim amount from base installation, actual costs, and rate quantities.
  */
 export function calculateClaimTotal(details = {}, ratesMap = {}) {

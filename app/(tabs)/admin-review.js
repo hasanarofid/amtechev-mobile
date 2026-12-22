@@ -20,9 +20,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
+import Select2FilterBar from '../../src/components/Select2FilterBar';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
-import { getInitials } from '../../src/utils/format';
+import { getInitials, matchesDateFilter } from '../../src/utils/format';
 import { sanitizeUrl } from '../../src/utils/security';
 
 const FILTERS = [
@@ -46,6 +47,8 @@ export default function AdminReviewScreen() {
   const router = useRouter();
   const [initials, setInitials] = useState('FN');
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
   const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -338,6 +341,14 @@ export default function AdminReviewScreen() {
             </ScrollView>
           </View>
 
+          <Select2FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search claim #, installer, customer..."
+            dateFilter={dateFilter}
+            onDateChange={setDateFilter}
+          />
+
           <ScrollView
             contentContainerStyle={styles.content}
             showsVerticalScrollIndicator={false}
@@ -347,14 +358,27 @@ export default function AdminReviewScreen() {
           >
             {loading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
-            ) : claims.length === 0 ? (
-              <View style={styles.emptyCard}>
-                <Ionicons name="receipt-outline" size={32} color={COLORS.textLight} />
-                <Text style={styles.emptyTitle}>No claims found</Text>
-                <Text style={styles.emptySub}>Pull down to refresh or switch filter.</Text>
-              </View>
-            ) : (
-              claims.map((claim) => {
+            ) : (() => {
+              const q = search.trim().toLowerCase();
+              const filteredClaims = claims.filter((claim) => {
+                if (!matchesDateFilter(claim.created_at || claim.submitted_at, dateFilter)) return false;
+                if (!q) return true;
+                return `${claim.claim_number || ''} ${claim.customer_name || ''} ${claim.installer_name || ''} ${claim.reference_number || ''}`
+                  .toLowerCase()
+                  .includes(q);
+              });
+
+              if (filteredClaims.length === 0) {
+                return (
+                  <View style={styles.emptyCard}>
+                    <Ionicons name="receipt-outline" size={32} color={COLORS.textLight} />
+                    <Text style={styles.emptyTitle}>No claims found</Text>
+                    <Text style={styles.emptySub}>Try adjusting your search or date filter.</Text>
+                  </View>
+                );
+              }
+
+              return filteredClaims.map((claim) => {
                 const st = STATUS_META[claim.status] || STATUS_META.submitted;
                 return (
                   <View key={claim.id} style={styles.card}>
@@ -413,8 +437,8 @@ export default function AdminReviewScreen() {
                     </View>
                   </View>
                 );
-              })
-            )}
+              });
+            })()}
           </ScrollView>
         </View>
       </View>

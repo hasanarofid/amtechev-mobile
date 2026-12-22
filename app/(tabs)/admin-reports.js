@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
+import ModernDateFilter from '../../src/components/ModernDateFilter';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 import { getInitials } from '../../src/utils/format';
@@ -23,7 +24,17 @@ const PERIODS = [
   { key: 'today', label: 'Today' },
 ];
 
-function getPeriodParams(periodKey) {
+function getPeriodParams(periodKey, customDate) {
+  if (customDate?.from && customDate?.to) {
+    return { from: customDate.from, to: customDate.to };
+  }
+  if (customDate?.month) {
+    const [y, m] = customDate.month.split('-').map(Number);
+    const first = `${y}-${String(m).padStart(2, '0')}-01`;
+    const lastDay = new Date(y, m, 0).getDate();
+    const last = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    return { from: first, to: last };
+  }
   const now = new Date();
   const toIso = (d) => d.toISOString().slice(0, 10);
   if (periodKey === 'today') {
@@ -47,6 +58,7 @@ export default function AdminReportsScreen() {
   const [initials, setInitials] = useState('MA');
   const [userName, setUserName] = useState('Master Admin');
   const [period, setPeriod] = useState('all');
+  const [customDate, setCustomDate] = useState({ month: '', from: '', to: '' });
   const [summary, setSummary] = useState(null);
   const [installers, setInstallers] = useState([]);
   const [audits, setAudits] = useState([]);
@@ -70,7 +82,7 @@ export default function AdminReportsScreen() {
     async (isRefresh = false) => {
       if (!isRefresh && !summary) setLoading(true);
       try {
-        const res = await adminService.getReports(getPeriodParams(period));
+        const res = await adminService.getReports(getPeriodParams(period, customDate));
         setSummary(res.data?.summary || null);
         setInstallers(res.data?.installer_performance || []);
         setAudits(res.data?.recent_audit_logs || []);
@@ -81,7 +93,7 @@ export default function AdminReportsScreen() {
         setRefreshing(false);
       }
     },
-    [period, summary]
+    [period, customDate, summary]
   );
 
   useFocusEffect(
@@ -91,6 +103,7 @@ export default function AdminReportsScreen() {
   );
 
   const fmtRm = (val) => `RM${Number(val || 0).toFixed(2)}`;
+  const hasCustomDate = Boolean(customDate.month || (customDate.from && customDate.to));
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -120,12 +133,15 @@ export default function AdminReportsScreen() {
           <View style={styles.periodBar}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.periodScroll}>
               {PERIODS.map((p) => {
-                const active = period === p.key;
+                const active = !hasCustomDate && period === p.key;
                 return (
                   <TouchableOpacity
                     key={p.key}
                     style={[styles.periodPill, active && styles.periodPillActive]}
-                    onPress={() => setPeriod(p.key)}
+                    onPress={() => {
+                      setCustomDate({ month: '', from: '', to: '' });
+                      setPeriod(p.key);
+                    }}
                   >
                     <Text style={[styles.periodText, active && styles.periodTextActive]}>
                       {p.label}
@@ -134,6 +150,16 @@ export default function AdminReportsScreen() {
                 );
               })}
             </ScrollView>
+            <View style={styles.datePickerWrap}>
+              <ModernDateFilter
+                value={customDate}
+                onChange={(val) => {
+                  setCustomDate(val);
+                  if (val.month || (val.from && val.to)) setPeriod('custom');
+                  else setPeriod('all');
+                }}
+              />
+            </View>
           </View>
 
           {loading ? (
@@ -293,7 +319,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.m,
     paddingVertical: 14,
     backgroundColor: COLORS.white,
     borderBottomWidth: 1,
@@ -318,70 +344,76 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   avatarText: { fontSize: 13, fontWeight: '800', color: COLORS.primary },
-  periodBar: { backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
-  periodScroll: { paddingHorizontal: SPACING.md, paddingVertical: 10, gap: 8 },
+  periodBar: {
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingBottom: 10,
+  },
+  periodScroll: { paddingHorizontal: SPACING.m, paddingTop: 10, paddingBottom: 8, gap: 8 },
+  datePickerWrap: { paddingHorizontal: SPACING.m },
   periodPill: {
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: RADIUS.full,
+    borderRadius: 999,
     backgroundColor: '#F3F4F6',
   },
   periodPillActive: { backgroundColor: COLORS.primary },
-  periodText: { fontSize: 12, fontWeight: '600', color: COLORS.textMuted },
+  periodText: { fontSize: 12, fontWeight: '600', color: COLORS.textLight },
   periodTextActive: { color: COLORS.white },
   centerBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  content: { padding: SPACING.md, gap: 12, paddingBottom: 32 },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  content: { padding: SPACING.m, gap: 14, paddingBottom: 32 },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   kpiCard: {
     width: '48.5%',
     backgroundColor: COLORS.white,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.l,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
+    padding: 16,
     gap: 4,
   },
   kpiValue: { fontSize: 22, fontWeight: '800', color: COLORS.text, marginTop: 4 },
-  kpiLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textMuted },
+  kpiLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textLight },
   card: {
     backgroundColor: COLORS.white,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.l,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
+    padding: 16,
     gap: 10,
   },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sectionTitle: { fontSize: 11, fontWeight: '700', color: COLORS.textLight, letterSpacing: 0.7 },
   linkText: { fontSize: 12, fontWeight: '700', color: COLORS.primary },
   financeHero: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  heroLabel: { fontSize: 11, color: COLORS.textMuted },
+  heroLabel: { fontSize: 11, color: COLORS.textLight },
   heroValue: { fontSize: 19, fontWeight: '800', color: COLORS.text, marginTop: 2 },
   divider: { height: 1, backgroundColor: COLORS.border },
   finRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  finLabel: { fontSize: 13, color: COLORS.textMuted },
+  finLabel: { fontSize: 13, color: COLORS.textLight },
   finVal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
-  emptyMeta: { fontSize: 12, color: COLORS.textMuted },
+  emptyMeta: { fontSize: 12, color: COLORS.textLight },
   perfRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderTopWidth: 1,
     borderTopColor: '#F3F4F6',
   },
   perfName: { fontSize: 13, fontWeight: '700', color: COLORS.text },
-  perfSub: { fontSize: 11, color: COLORS.textMuted },
+  perfSub: { fontSize: 11, color: COLORS.textLight },
   perfAmt: { fontSize: 13, fontWeight: '800', color: COLORS.primary },
   auditRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderTopWidth: 1,
     borderTopColor: '#F3F4F6',
   },
   auditDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.primary, marginTop: 5 },
   auditAction: { fontSize: 12, fontWeight: '600', color: COLORS.text },
-  auditMeta: { fontSize: 11, color: COLORS.textMuted, marginTop: 1 },
+  auditMeta: { fontSize: 11, color: COLORS.textLight, marginTop: 1 },
 });

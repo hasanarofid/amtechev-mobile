@@ -12,8 +12,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
+import Select2FilterBar from '../src/components/Select2FilterBar';
 import api from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
+import { matchesDateFilter } from '../src/utils/format';
 
 const TYPE_BADGE = {
   job: { label: 'JOB', bg: '#E4EFF8', color: '#1C6090' },
@@ -26,6 +28,8 @@ export default function NotificationsScreen() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all'); // 'all' | 'unread' | 'job' | 'claim' | 'payment'
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
 
   const fetchNotifications = useCallback(async (showSpinner = false) => {
     if (showSpinner) setLoading(true);
@@ -99,6 +103,14 @@ export default function NotificationsScreen() {
             </ScrollView>
           </View>
 
+          <Select2FilterBar
+            search={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search job ref #, customer..."
+            dateFilter={dateFilter}
+            onDateChange={setDateFilter}
+          />
+
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             {loading ? (
               <View style={styles.centerBox}>
@@ -115,9 +127,14 @@ export default function NotificationsScreen() {
               jobs
                 .filter((job) => {
                   const nType = job.notification_type || 'job';
-                  if (filter === 'unread') return !job.is_read;
-                  if (filter === 'job' || filter === 'claim' || filter === 'payment') return nType === filter;
-                  return true;
+                  if (filter === 'unread' && job.is_read) return false;
+                  if ((filter === 'job' || filter === 'claim' || filter === 'payment') && nType !== filter) return false;
+                  if (!matchesDateFilter(job.created_at || job.installation_date, dateFilter)) return false;
+                  const q = search.trim().toLowerCase();
+                  if (!q) return true;
+                  return `${job.ref_no || ''} ${job.customer_name || ''} ${job.title || ''} ${job.message || ''}`
+                    .toLowerCase()
+                    .includes(q);
                 })
                 .map((job) => {
                   const nType = job.notification_type || 'job';
