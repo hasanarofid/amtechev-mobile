@@ -92,6 +92,19 @@ export const adminService = {
     api.post(`/v1/admin/jobs/${confirmationId}/verify`, payload),
   reviewSiteInspection: (confirmationId, payload) =>
     api.post(`/v1/admin/jobs/${confirmationId}/review-inspection`, payload),
+  getInspectionReport: (confirmationId, lang, signal) =>
+    api.get(`/v1/admin/jobs/${confirmationId}/inspection-report`, {
+      params: { lang, format: 'preview' },
+      timeout: 60000,
+      signal,
+    }),
+  downloadInspectionReport: (confirmationId, lang, signal) =>
+    api.get(`/v1/admin/jobs/${confirmationId}/inspection-report`, {
+      params: { lang },
+      responseType: 'arraybuffer',
+      timeout: 60000,
+      signal,
+    }),
   getClaims: (status = 'all') => api.get('/v1/admin/claims', { params: { status } }),
   reviewClaim: (claimId, payload) => api.post(`/v1/admin/claims/${claimId}/review`, payload),
   reviewClaimItem: (claimId, itemId, payload) =>

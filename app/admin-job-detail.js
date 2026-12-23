@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import InspectionReportModal from '../src/components/InspectionReportModal';
 import ModernAlert from '../src/components/ModernAlert';
 import { adminService } from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
@@ -38,13 +39,14 @@ export default function AdminJobDetailScreen() {
   const [reviewModal, setReviewModal] = useState(null); // { mode: 'inspection' | 'verify', decision: string }
   const [reviewNotes, setReviewNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const [zoomImageUrl, setZoomImageUrl] = useState(null);
   const [alertState, setAlertState] = useState({ visible: false, tone: 'success', title: '', message: '' });
 
   const loadDetail = useCallback(async (isRefresh = false) => {
     if (!id) return;
-    if (!isRefresh && !job) setLoading(true);
+    if (!isRefresh) setLoading(true);
     try {
       const res = await adminService.getJobDetail(id);
       const data = res.data?.job || null;
@@ -53,12 +55,12 @@ export default function AdminJobDetailScreen() {
       const lead = data?.assignments?.find((a) => a.job_role === 'lead') || data?.assignments?.[0];
       setSelectedInstallerId(lead?.installer_id || res.data?.installers?.[0]?.id || null);
     } catch {
-      if (!job) setJob(null);
+      if (!isRefresh) setJob(null);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [id, job]);
+  }, [id]);
 
   useEffect(() => {
     loadDetail();
@@ -140,6 +142,7 @@ export default function AdminJobDetailScreen() {
   };
 
   const insp = job?.site_inspection;
+  const reportAvailable = ['submitted', 'approved', 'revision_required', 'rejected'].includes(insp?.review_status);
   const comp = job?.completion;
   const cfg = job?.charging_config;
   const evidences = job?.evidences || [];
@@ -238,7 +241,13 @@ export default function AdminJobDetailScreen() {
                     <Row label="Est. Cable" value={insp.est_cable_length_m ? `${insp.est_cable_length_m} m` : '-'} />
                     {insp.review_notes ? <Row label="Review Notes" value={insp.review_notes} /> : null}
 
-                    <View style={styles.btnRow}>
+                    {reportAvailable && (
+                      <TouchableOpacity accessibilityRole="button" style={styles.videoBtn} onPress={() => setReportOpen(true)}>
+                        <Ionicons name="document-text-outline" size={18} color={COLORS.primary} />
+                        <Text style={styles.videoBtnText}>Customer PDF Report</Text>
+                      </TouchableOpacity>
+                    )}
+                    {reportAvailable ? <View style={styles.btnRow}>
                       <TouchableOpacity
                         style={styles.revisionBtn}
                         onPress={() => {
@@ -257,7 +266,7 @@ export default function AdminJobDetailScreen() {
                       >
                         <Text style={styles.primaryBtnText}>Approve Insp.</Text>
                       </TouchableOpacity>
-                    </View>
+                    </View> : <Text style={styles.meta}>Site Inspection is still a draft.</Text>}
                   </>
                 ) : (
                   <Text style={styles.meta}>No Site Inspection submitted yet.</Text>
@@ -381,6 +390,8 @@ export default function AdminJobDetailScreen() {
           )}
         </View>
       </View>
+
+      {reportOpen && job && <InspectionReportModal jobId={job.id} onClose={() => setReportOpen(false)} />}
 
       {/* Assign Installer Center Modal */}
       <Modal visible={assignModal} transparent animationType="fade" onRequestClose={() => setAssignModal(false)}>

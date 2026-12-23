@@ -43,5 +43,6 @@ app-example
 # generated native folders
 /ios
 /android
+/modules/*/android/build/
 
 google-services.json

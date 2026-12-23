@@ -480,7 +480,7 @@ export default function AdminAssignScreen() {
                   <Text style={styles.metaSmall}>
                     Wallbox: {verifyJob.site_inspection.proposed_wallbox_location || '-'} · Est: {verifyJob.site_inspection.est_cable_length_m || '-'}m
                   </Text>
-                  {verifyJob.site_inspection.review_status !== 'approved' && (
+                  {['submitted', 'revision_required', 'rejected'].includes(verifyJob.site_inspection.review_status) && (
                     <View style={[styles.btnRow, { marginTop: 8 }]}>
                       <TouchableOpacity
                         style={styles.revisionBtn}

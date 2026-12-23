@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.amtechev.inspectionreport'
+version = '1.0.0'
+
+android {
+  namespace 'com.amtechev.inspectionreport'
+}
+
+dependencies {
+  implementation 'androidx.core:core:1.15.0'
+}
