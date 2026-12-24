@@ -50,9 +50,9 @@ export const installerService = {
     api.post(`/v1/installer/jobs/${confirmationId}/location`, payload),
   getClaimableJobs: () => api.get('/v1/installer/jobs/claimable'),
   getEvidences: (confirmationId) => api.get(`/v1/installer/jobs/${confirmationId}/evidences`),
-  uploadEvidence: (confirmationId, formData, onProgress) =>
+  uploadEvidence: (confirmationId, formData, onProgress, timeout = 60000) =>
     api.post(`/v1/installer/jobs/${confirmationId}/evidences`, formData, {
-      timeout: 60000,
+      timeout,
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress: onProgress
         ? (evt) => {

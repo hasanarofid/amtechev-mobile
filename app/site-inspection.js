@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -12,11 +12,29 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
 import { installerService } from '../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
+import {
+  INSPECTION_VIDEO_TIMEOUT,
+  inspectionFileSizeError,
+  inspectionUploadError,
+} from '../src/utils/inspectionUpload.mjs';
+
+function getAssetSize(asset) {
+  if (Platform.OS === 'web') return asset.file?.size ?? asset.fileSize;
+  if (asset.fileSize > 0) return asset.fileSize;
+  try {
+    const file = new File(asset.uri);
+    if (file.exists) return file.size;
+  } catch {
+    // Some picker URIs cannot be stat'ed. Let the server validate those files.
+  }
+  return undefined;
+}
 
 const PHOTO_CATEGORIES = [
   { key: 'db_panel', label: 'DB Panel' },
@@ -39,6 +57,8 @@ export default function SiteInspectionScreen() {
   const [saving, setSaving] = useState(false);
   const [job, setJob] = useState(null);
   const [evidences, setEvidences] = useState([]);
+  const mediaBusyRef = useRef(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [uploadPct, setUploadPct] = useState(null);
   const [selectedPhotoCat, setSelectedPhotoCat] = useState('db_panel');
   const [alertState, setAlertState] = useState({ visible: false, tone: 'success', title: '', message: '' });
@@ -141,74 +161,89 @@ export default function SiteInspectionScreen() {
   const inspectionPhotos = evidences.filter((e) => e.category !== 'routing_video' && e.media_type !== 'video');
 
   const uploadMedia = async (source, mediaKind) => {
-    if (!id) return;
-    const perm =
-      source === 'camera'
+    if (!id || saving || mediaBusyRef.current) return;
+    mediaBusyRef.current = true;
+    setMediaBusy(true);
+    const isVideo = mediaKind === 'video';
+    let uploading = false;
+    try {
+      const perm = source === 'camera'
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setAlertState({
+          visible: true,
+          tone: 'warning',
+          title: 'Permission Required',
+          message: 'Please allow camera/gallery access to upload inspection media.',
+        });
+        return;
+      }
 
-    if (!perm.granted) {
-      setAlertState({
-        visible: true,
-        tone: 'warning',
-        title: 'Permission Required',
-        message: 'Please allow camera/gallery access to upload inspection media.',
-      });
-      return;
-    }
-
-    const opts =
-      mediaKind === 'video'
+      const opts = isVideo
         ? { mediaTypes: ['videos'], videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium }
         : { mediaTypes: ['images'], quality: 0.6 };
-
-    const result =
-      source === 'camera'
+      const result = source === 'camera'
         ? await ImagePicker.launchCameraAsync(opts)
         : await ImagePicker.launchImageLibraryAsync(opts);
+      if (result.canceled || !result.assets?.[0]) return;
 
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    const ext = mediaKind === 'video' ? 'mp4' : 'jpg';
-    const fileName = asset.fileName || `${mediaKind}-${Date.now()}.${ext}`;
-    const mimeType = asset.mimeType || (mediaKind === 'video' ? 'video/mp4' : 'image/jpeg');
+      const asset = result.assets[0];
+      const sizeError = inspectionFileSizeError(getAssetSize(asset));
+      if (sizeError) {
+        setAlertState({ visible: true, tone: 'warning', title: 'Cannot Upload File', message: sizeError });
+        return;
+      }
 
-    const formData = new FormData();
-    formData.append('stage', 'inspection');
-    formData.append('evidence_type', mediaKind === 'video' ? 'routing_video' : 'inspection_photo');
-    formData.append('category', mediaKind === 'video' ? 'routing_video' : selectedPhotoCat);
-    if (Platform.OS === 'web' && asset.file) {
-      formData.append('file', asset.file);
-    } else {
-      formData.append('file', { uri: asset.uri, name: fileName, type: mimeType });
-    }
+      const ext = isVideo ? 'mp4' : 'jpg';
+      const fileName = asset.fileName || `${mediaKind}-${Date.now()}.${ext}`;
+      const mimeType = asset.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg');
+      const formData = new FormData();
+      formData.append('stage', 'inspection');
+      formData.append('evidence_type', isVideo ? 'routing_video' : 'inspection_photo');
+      formData.append('category', isVideo ? 'routing_video' : selectedPhotoCat);
+      formData.append('file', Platform.OS === 'web' && asset.file
+        ? asset.file
+        : { uri: asset.uri, name: fileName, type: mimeType });
 
-    setUploadPct(0);
-    try {
-      await installerService.uploadEvidence(id, formData, (pct) => setUploadPct(pct));
-      await loadInspection();
+      uploading = true;
+      setUploadPct(0);
+      const { data } = await installerService.uploadEvidence(
+        id, formData, setUploadPct, isVideo ? INSPECTION_VIDEO_TIMEOUT : undefined,
+      );
+      const evidence = data?.evidence;
+      if (evidence?.id == null) {
+        setAlertState({
+          visible: true,
+          tone: 'warning',
+          title: 'Upload Not Confirmed',
+          message: 'Reopen the inspection to check whether the file was saved before retrying.',
+        });
+        return;
+      }
+      setEvidences((prev) => [evidence, ...prev.filter((item) => item.id !== evidence.id)]);
       setAlertState({
         visible: true,
         tone: 'success',
-        title: mediaKind === 'video' ? 'Video Uploaded' : 'Photo Uploaded',
-        message:
-          mediaKind === 'video'
-            ? 'Cable routing video has been uploaded.'
-            : 'Inspection photo has been uploaded.',
+        title: isVideo ? 'Video Uploaded' : 'Photo Uploaded',
+        message: isVideo ? 'Cable routing video has been uploaded.' : 'Inspection photo has been uploaded.',
       });
     } catch (err) {
       setAlertState({
         visible: true,
         tone: 'danger',
-        title: 'Upload Failed',
-        message: err?.response?.data?.message || 'Unable to upload file. Max 50 MB for video.',
+        title: uploading ? 'Upload Failed' : 'Media Unavailable',
+        message: uploading ? inspectionUploadError(err) : 'Unable to open the selected media. Try again.',
       });
     } finally {
+      mediaBusyRef.current = false;
+      setMediaBusy(false);
       setUploadPct(null);
     }
   };
 
   const handleSave = async (action) => {
+    if (mediaBusyRef.current || saving) return;
     setSaving(true);
     try {
       const numericKeys = [
@@ -453,7 +488,9 @@ export default function SiteInspectionScreen() {
 
                 {uploadPct !== null && (
                   <View style={styles.progressBox}>
-                    <Text style={styles.progressText}>Uploading media... {uploadPct}%</Text>
+                    <Text style={styles.progressText}>
+                      {uploadPct === 100 ? 'Waiting for server confirmation...' : `Uploading media... ${uploadPct}%`}
+                    </Text>
                   </View>
                 )}
 
@@ -461,11 +498,11 @@ export default function SiteInspectionScreen() {
                   Mandatory Cable Routing Video ({routingVideos.length} uploaded)
                 </Text>
                 <View style={styles.pillRow}>
-                  <TouchableOpacity style={styles.mediaBtn} onPress={() => uploadMedia('camera', 'video')}>
+                  <TouchableOpacity style={styles.mediaBtn} disabled={mediaBusy || saving} onPress={() => uploadMedia('camera', 'video')}>
                     <Ionicons name="videocam-outline" size={18} color={COLORS.primary} />
                     <Text style={styles.mediaBtnText}>Record Video</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.mediaBtn} onPress={() => uploadMedia('gallery', 'video')}>
+                  <TouchableOpacity style={styles.mediaBtn} disabled={mediaBusy || saving} onPress={() => uploadMedia('gallery', 'video')}>
                     <Ionicons name="film-outline" size={18} color={COLORS.primary} />
                     <Text style={styles.mediaBtnText}>Choose Video</Text>
                   </TouchableOpacity>
@@ -488,11 +525,11 @@ export default function SiteInspectionScreen() {
                   ))}
                 </ScrollView>
                 <View style={styles.pillRow}>
-                  <TouchableOpacity style={styles.mediaBtn} onPress={() => uploadMedia('camera', 'photo')}>
+                  <TouchableOpacity style={styles.mediaBtn} disabled={mediaBusy || saving} onPress={() => uploadMedia('camera', 'photo')}>
                     <Ionicons name="camera-outline" size={18} color={COLORS.primary} />
                     <Text style={styles.mediaBtnText}>Take Photo</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.mediaBtn} onPress={() => uploadMedia('gallery', 'photo')}>
+                  <TouchableOpacity style={styles.mediaBtn} disabled={mediaBusy || saving} onPress={() => uploadMedia('gallery', 'photo')}>
                     <Ionicons name="images-outline" size={18} color={COLORS.primary} />
                     <Text style={styles.mediaBtnText}>Gallery Photo</Text>
                   </TouchableOpacity>
@@ -502,14 +539,14 @@ export default function SiteInspectionScreen() {
               <View style={styles.footerRow}>
                 <TouchableOpacity
                   style={styles.draftBtn}
-                  disabled={saving}
+                  disabled={saving || mediaBusy}
                   onPress={() => handleSave('draft')}
                 >
                   <Text style={styles.draftBtnText}>Save Draft</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={[styles.submitBtn, saving && { opacity: 0.6 }]}
-                  disabled={saving}
+                  style={[styles.submitBtn, (saving || mediaBusy) && { opacity: 0.6 }]}
+                  disabled={saving || mediaBusy}
                   onPress={() => handleSave('submit')}
                 >
                   <Text style={styles.submitBtnText}>{saving ? 'Submitting...' : 'Submit Inspection'}</Text>
