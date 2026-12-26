@@ -90,6 +90,7 @@ export default function TrackingMapsScreen() {
   const params = useLocalSearchParams();
 
   const [job, setJob] = useState(null);
+  const [trackingUrl, setTrackingUrl] = useState('');
   const [destCoords, setDestCoords] = useState(null);
   const [installerCoords, setInstallerCoords] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -121,6 +122,9 @@ export default function TrackingMapsScreen() {
       const trackJob = trackRes.data?.job;
       const dest = trackRes.data?.destination;
       setJob(trackJob || null);
+      if (trackRes.data?.tracking_url) {
+        setTrackingUrl(trackRes.data.tracking_url);
+      }
       if (dest?.latitude && dest?.longitude) {
         setDestCoords([Number(dest.latitude), Number(dest.longitude)]);
       }
@@ -131,12 +135,15 @@ export default function TrackingMapsScreen() {
           const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
           const coords = [pos.coords.latitude, pos.coords.longitude];
           setInstallerCoords(coords);
-          await installerService
+          const locRes = await installerService
             .updateJobLocation(targetId, {
               latitude: coords[0],
               longitude: coords[1],
             })
-            .catch(() => {});
+            .catch(() => null);
+          if (locRes?.data?.tracking_url) {
+            setTrackingUrl(locRes.data.tracking_url);
+          }
         }
       }
     } catch (_e) {
@@ -149,6 +156,49 @@ export default function TrackingMapsScreen() {
   useEffect(() => {
     loadTrackingData();
   }, [loadTrackingData]);
+
+  // Stream live GPS updates every ~12s while the installer is On The Way
+  useEffect(() => {
+    if (Platform.OS === 'web' || !job?.id || job?.operational_status !== 'on_the_way') {
+      return undefined;
+    }
+
+    let sub = null;
+    let active = true;
+
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted' || !active) return;
+
+        sub = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.High,
+            timeInterval: 12000,
+            distanceInterval: 15,
+          },
+          (pos) => {
+            if (!active) return;
+            const coords = [pos.coords.latitude, pos.coords.longitude];
+            setInstallerCoords(coords);
+            installerService
+              .updateJobLocation(job.id, {
+                latitude: coords[0],
+                longitude: coords[1],
+              })
+              .catch(() => {});
+          }
+        );
+      } catch {
+        // ignore location watch errors
+      }
+    })();
+
+    return () => {
+      active = false;
+      if (sub) sub.remove();
+    };
+  }, [job?.id, job?.operational_status]);
 
   const distanceKm = useMemo(() => {
     if (!installerCoords || !destCoords) return null;
@@ -176,6 +226,54 @@ export default function TrackingMapsScreen() {
         `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.installation_address)}`
       );
     }
+  };
+
+  const handleStartJourney = async () => {
+    if (!job) return;
+    setUpdating(true);
+    try {
+      const lat = installerCoords?.[0] ?? destCoords?.[0] ?? 3.139;
+      const lng = installerCoords?.[1] ?? destCoords?.[1] ?? 101.6869;
+      const res = await installerService.updateJobLocation(job.id, {
+        latitude: lat,
+        longitude: lng,
+        operational_status: 'on_the_way',
+      });
+      if (res?.data?.tracking_url) {
+        setTrackingUrl(res.data.tracking_url);
+      }
+      setJob((prev) => (prev ? { ...prev, operational_status: 'on_the_way' } : prev));
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Journey Started',
+        message: 'Live GPS tracking is now active. Tap "Share Tracking via WhatsApp" to send the live link to the customer.',
+      });
+    } catch (_e) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Update Failed',
+        message: 'Unable to start journey right now.',
+      });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleShareWhatsApp = () => {
+    if (!job) return;
+    const rawPhone = String(job.customer_phone || '').replace(/\D+/g, '');
+    const waPhone = rawPhone.startsWith('0') ? `6${rawPhone}` : rawPhone;
+    const link = trackingUrl || `https://amtechev.com/track/${job.ref}`;
+    const msg =
+      `Hello ${job.customer_name || 'Customer'}, this is your Amtech EV technician. ` +
+      `I am on the way for installation #${job.ref}. ` +
+      `You can track my live arrival in your browser here: ${link}`;
+    const url = waPhone
+      ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    Linking.openURL(url).catch(() => {});
   };
 
   const handleMarkArrived = async () => {
@@ -296,6 +394,34 @@ export default function TrackingMapsScreen() {
                 <Ionicons name="navigate-outline" size={20} color={COLORS.primary} />
                 <Text style={styles.btnOutlineText}>Open Navigation (Waze / Maps)</Text>
               </TouchableOpacity>
+
+              {job.operational_status !== 'on_the_way' &&
+              job.operational_status !== 'arrived' &&
+              job.operational_status !== 'in_progress' &&
+              job.operational_status !== 'completed' &&
+              job.operational_status !== 'verified' ? (
+                <TouchableOpacity
+                  style={[styles.btnPrimary, { backgroundColor: '#1C6090' }, updating && { opacity: 0.7 }]}
+                  disabled={updating}
+                  onPress={handleStartJourney}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.btnPrimaryText}>Start Journey (On The Way)</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {trackingUrl ? (
+                <TouchableOpacity
+                  style={[styles.btnOutline, { borderColor: '#25D366' }]}
+                  onPress={handleShareWhatsApp}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="logo-whatsapp" size={20} color="#128C7E" />
+                  <Text style={[styles.btnOutlineText, { color: '#128C7E' }]}>
+                    Share Live Tracking via WhatsApp
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
 
               <TouchableOpacity
                 style={[styles.btnPrimary, updating && { opacity: 0.7 }]}
