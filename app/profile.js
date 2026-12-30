@@ -13,12 +13,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
+import { useTranslation } from '../src/i18n/translations';
 import { authService } from '../src/services/api';
 import { clearAppNotifications, getCurrentPushToken } from '../src/services/notifications';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { lang, setLang, t } = useTranslation();
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,7 @@ export default function ProfileScreen() {
             >
               <Ionicons name="chevron-back" size={24} color={COLORS.text} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Profile</Text>
+            <Text style={styles.headerTitle}>{t('profile_title')}</Text>
           </View>
 
           {loading ? (
@@ -115,25 +117,63 @@ export default function ProfileScreen() {
               </View>
 
               <View style={styles.card}>
-                <Text style={styles.kicker}>PAYOUT BANK ACCOUNT</Text>
+                <Text style={styles.kicker}>{t('lang_label').toUpperCase()}</Text>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <TouchableOpacity
+                    style={[
+                      styles.logoutBtn,
+                      {
+                        flex: 1,
+                        marginBottom: 0,
+                        borderColor: lang === 'bm' ? COLORS.primary : COLORS.border,
+                        backgroundColor: lang === 'bm' ? COLORS.mint : COLORS.white,
+                      },
+                    ]}
+                    onPress={() => setLang('bm')}
+                  >
+                    <Text style={{ fontWeight: '700', color: lang === 'bm' ? COLORS.primary : COLORS.text }}>
+                      Bahasa Melayu
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.logoutBtn,
+                      {
+                        flex: 1,
+                        marginBottom: 0,
+                        borderColor: lang === 'en' ? COLORS.primary : COLORS.border,
+                        backgroundColor: lang === 'en' ? COLORS.mint : COLORS.white,
+                      },
+                    ]}
+                    onPress={() => setLang('en')}
+                  >
+                    <Text style={{ fontWeight: '700', color: lang === 'en' ? COLORS.primary : COLORS.text }}>
+                      English
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.kicker}>{t('payout_bank')}</Text>
                 <View style={styles.row}>
-                  <Text style={styles.rowLabel}>Bank</Text>
-                  <Text style={styles.rowVal}>{profile?.bank_name || 'Not set'}</Text>
+                  <Text style={styles.rowLabel}>{t('bank')}</Text>
+                  <Text style={styles.rowVal}>{profile?.bank_name || t('not_set')}</Text>
                 </View>
                 <View style={styles.row}>
-                  <Text style={styles.rowLabel}>Account No.</Text>
-                  <Text style={styles.rowVal}>{profile?.bank_account_number || 'Not set'}</Text>
+                  <Text style={styles.rowLabel}>{t('account_no')}</Text>
+                  <Text style={styles.rowVal}>{profile?.bank_account_number || t('not_set')}</Text>
                 </View>
                 <View style={styles.row}>
-                  <Text style={styles.rowLabel}>Holder</Text>
+                  <Text style={styles.rowLabel}>{t('holder')}</Text>
                   <Text style={styles.rowVal}>{profile?.bank_account_holder || displayName}</Text>
                 </View>
               </View>
 
               <View style={styles.card}>
-                <Text style={styles.kicker}>ACCOUNT STATUS</Text>
+                <Text style={styles.kicker}>{t('account_status')}</Text>
                 <View style={styles.row}>
-                  <Text style={styles.rowLabel}>Email</Text>
+                  <Text style={styles.rowLabel}>{t('email')}</Text>
                   <Text style={styles.rowVal}>{user?.email || '-'}</Text>
                 </View>
               </View>
@@ -144,7 +184,7 @@ export default function ProfileScreen() {
                 onPress={handleClearCache}
               >
                 <Ionicons name="trash-outline" size={20} color={COLORS.text} />
-                <Text style={[styles.logoutText, { color: COLORS.text }]}>Clear App Cache &amp; Notifications</Text>
+                <Text style={[styles.logoutText, { color: COLORS.text }]}>{t('clear_cache')}</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -153,7 +193,7 @@ export default function ProfileScreen() {
                 onPress={() => setConfirmLogout(true)}
               >
                 <Ionicons name="log-out-outline" size={20} color={COLORS.danger} />
-                <Text style={styles.logoutText}>Log out</Text>
+                <Text style={styles.logoutText}>{t('logout')}</Text>
               </TouchableOpacity>
             </ScrollView>
           )}

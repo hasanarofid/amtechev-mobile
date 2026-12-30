@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { COLORS } from '../src/styles/theme';
+import { LanguageProvider } from '../src/i18n/translations';
 import { setupAppPermissionsAndPush } from '../src/services/notifications';
 
 export default function Layout() {
@@ -78,7 +79,8 @@ export default function Layout() {
   }, [banner]);
 
   return (
-    <View style={styles.root}>
+    <LanguageProvider>
+      <View style={styles.root}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -149,7 +151,8 @@ export default function Layout() {
           <Text style={styles.bannerCta}>Tap to open →</Text>
         </TouchableOpacity>
       ) : null}
-    </View>
+      </View>
+    </LanguageProvider>
   );
 }
 

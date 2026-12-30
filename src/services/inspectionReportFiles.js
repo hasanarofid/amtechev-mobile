@@ -24,7 +24,7 @@ export async function exportInspectionPdf({ bytes, filename }, action) {
     return true;
   }
 
-  if (Platform.OS === 'android' && action === 'save') {
+  if (Platform.OS === 'android' && (action === 'save' || !androidShare)) {
     const access = await StorageAccessFramework.requestDirectoryPermissionsAsync();
     if (!access.granted) return false;
     const staged = new File(Paths.cache, `inspection-save-${Date.now()}-${filename}`);

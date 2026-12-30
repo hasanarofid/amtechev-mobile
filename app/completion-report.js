@@ -14,7 +14,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
+import { useTranslation } from '../src/i18n/translations';
 import { installerService } from '../src/services/api';
+import { enqueueOfflineAction, isNetworkOfflineError } from '../src/services/offlineQueue';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 
 const COMPLETION_CATS = [
@@ -27,6 +29,7 @@ const COMPLETION_CATS = [
 
 export default function CompletionReportScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams();
 
   const [loading, setLoading] = useState(true);
@@ -195,6 +198,20 @@ export default function CompletionReportScreen() {
         message: res.data?.message || 'Completion Report & EV Charging Configuration saved.',
       });
     } catch (err) {
+      if (isNetworkOfflineError(err)) {
+        await enqueueOfflineAction({
+          type: 'completion_report',
+          confirmationId: id,
+          payload: form,
+        });
+        setAlertState({
+          visible: true,
+          tone: 'warning',
+          title: t('offline_saved_title'),
+          message: t('offline_saved_msg'),
+        });
+        return;
+      }
       setAlertState({
         visible: true,
         tone: 'danger',
@@ -214,7 +231,7 @@ export default function CompletionReportScreen() {
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
               <Ionicons name="chevron-back" size={22} color={COLORS.text} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Completion &amp; EV Config</Text>
+            <Text style={styles.headerTitle}>{t('completion_title')}</Text>
           </View>
 
           {loading ? (

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from '../../src/i18n/translations';
 import { COLORS, RADIUS } from '../../src/styles/theme';
 
 function TabBarItem({ focused, label, activeIcon, inactiveIcon }) {
@@ -23,6 +24,7 @@ function TabBarItem({ focused, label, activeIcon, inactiveIcon }) {
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const [role, setRole] = useState('installer');
 
   useEffect(() => {
@@ -60,10 +62,10 @@ export default function TabLayout() {
       <Tabs.Screen
         name="overview"
         options={{
-          title: 'Home',
+          title: t('tab_home'),
           href: isInstaller ? undefined : null,
           tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Home" activeIcon="home" inactiveIcon="home-outline" />
+            <TabBarItem focused={focused} label={t('tab_home')} activeIcon="home" inactiveIcon="home-outline" />
           ),
         }}
       />
@@ -80,20 +82,20 @@ export default function TabLayout() {
       <Tabs.Screen
         name="history"
         options={{
-          title: 'Claims',
+          title: t('tab_claims'),
           href: isInstaller ? undefined : null,
           tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Claims" activeIcon="receipt" inactiveIcon="receipt-outline" />
+            <TabBarItem focused={focused} label={t('tab_claims')} activeIcon="receipt" inactiveIcon="receipt-outline" />
           ),
         }}
       />
       <Tabs.Screen
         name="payments"
         options={{
-          title: 'Payments',
+          title: t('tab_payments'),
           href: isInstaller ? undefined : null,
           tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Payments" activeIcon="wallet" inactiveIcon="wallet-outline" />
+            <TabBarItem focused={focused} label={t('tab_payments')} activeIcon="wallet" inactiveIcon="wallet-outline" />
           ),
         }}
       />

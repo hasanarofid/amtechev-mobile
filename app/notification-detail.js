@@ -17,11 +17,14 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
+import { useTranslation } from '../src/i18n/translations';
 import api, { installerService } from '../src/services/api';
+import { enqueueOfflineAction, isNetworkOfflineError } from '../src/services/offlineQueue';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 
 export default function NotificationDetailScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams();
   const [job, setJob] = useState(null);
   const [evidences, setEvidences] = useState([]);
@@ -71,6 +74,7 @@ export default function NotificationDetailScreen() {
 
   const pickAndUpload = async (source) => {
     if (!job?.id) return;
+    let pickedAsset = null;
     try {
       if (source === 'camera') {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -104,6 +108,7 @@ export default function NotificationDetailScreen() {
       if (result.canceled || !result.assets?.[0]) return;
 
       const asset = result.assets[0];
+      pickedAsset = asset;
       const fileName = asset.fileName || `work_photo-${Date.now()}.jpg`;
       const mimeType = asset.mimeType || 'image/jpeg';
 
@@ -129,6 +134,28 @@ export default function NotificationDetailScreen() {
         message: 'Installation evidence has been uploaded for Installation Admin verification.',
       });
     } catch (err) {
+      if (isNetworkOfflineError(err) && Platform.OS !== 'web') {
+        if (pickedAsset?.uri) {
+          await enqueueOfflineAction({
+            type: 'evidence_upload',
+            confirmationId: job.id,
+            refNo: job.ref_no,
+            file: {
+              uri: pickedAsset.uri,
+              name: pickedAsset.fileName || `work_photo-${Date.now()}.jpg`,
+              type: pickedAsset.mimeType || 'image/jpeg',
+            },
+            evidence_type: 'work_photo',
+          });
+          setAlertState({
+            visible: true,
+            tone: 'warning',
+            title: t('offline_saved_title'),
+            message: t('offline_saved_msg'),
+          });
+          return;
+        }
+      }
       setAlertState({
         visible: true,
         tone: 'danger',
@@ -177,6 +204,26 @@ export default function NotificationDetailScreen() {
         message: 'Arrival has been logged. You may now proceed with Site Inspection.',
       });
     } catch (err) {
+      if (isNetworkOfflineError(err)) {
+        await enqueueOfflineAction({
+          type: 'check_in',
+          confirmationId: job.id,
+          refNo: job.ref_no,
+          payload: {},
+        });
+        setJob((prev) => ({
+          ...prev,
+          check_in_at: new Date().toISOString(),
+          operational_status: 'in_progress',
+        }));
+        setAlertState({
+          visible: true,
+          tone: 'warning',
+          title: t('offline_saved_title'),
+          message: t('offline_saved_msg'),
+        });
+        return;
+      }
       setAlertState({
         visible: true,
         tone: 'danger',
@@ -220,6 +267,30 @@ export default function NotificationDetailScreen() {
         message: `Job status updated to ${selectedStatus.replace(/_/g, ' ').toUpperCase()}.`,
       });
     } catch (err) {
+      if (isNetworkOfflineError(err)) {
+        await enqueueOfflineAction({
+          type: 'job_status',
+          confirmationId: job.id,
+          refNo: job.ref_no,
+          payload: {
+            operational_status: selectedStatus,
+            status_reason: statusReason.trim() || undefined,
+          },
+        });
+        setJob((prev) => ({
+          ...prev,
+          operational_status: selectedStatus,
+          status_reason: statusReason.trim(),
+        }));
+        setStatusModal(false);
+        setAlertState({
+          visible: true,
+          tone: 'warning',
+          title: t('offline_saved_title'),
+          message: t('offline_saved_msg'),
+        });
+        return;
+      }
       setAlertState({
         visible: true,
         tone: 'danger',
@@ -243,7 +314,7 @@ export default function NotificationDetailScreen() {
             >
               <Ionicons name="chevron-back" size={24} color={COLORS.text} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Job Details</Text>
+            <Text style={styles.headerTitle}>{t('job_details_title')}</Text>
           </View>
 
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -258,32 +329,32 @@ export default function NotificationDetailScreen() {
             ) : (
               <>
                 <View style={styles.card}>
-                  <DetailRow label="Reference" value={`#${job.reference_number}`} />
-                  <DetailRow label="Customer" value={job.customer_name} />
-                  <DetailRow label="WhatsApp" value={job.whatsapp_number || '-'} />
+                  <DetailRow label={t('reference')} value={`#${job.reference_number}`} />
+                  <DetailRow label={t('customer')} value={job.customer_name} />
+                  <DetailRow label={t('whatsapp')} value={job.whatsapp_number || '-'} />
                   <DetailRow
-                    label="EV / Charger"
+                    label={t('ev_charger')}
                     value={`${job.ev_model || '-'} · ${job.wallbox_power || '-'}`}
                   />
                   <DetailRow
-                    label="Schedule"
+                    label={t('schedule')}
                     value={`${job.installation_date ? String(job.installation_date).slice(0, 10) : '-'} (${job.installation_time || '-'})`}
                   />
-                  <DetailRow label="Address" value={job.installation_address || '-'} />
+                  <DetailRow label={t('address')} value={job.installation_address || '-'} />
                   <DetailRow
-                    label="Status"
+                    label={t('status')}
                     value={(job.operational_status || 'assigned').replace(/_/g, ' ').toUpperCase()}
                   />
                   {job.check_in_at ? (
                     <DetailRow
-                      label="Checked In"
+                      label={t('checked_in')}
                       value={String(job.check_in_at).replace('T', ' ').slice(0, 16)}
                     />
                   ) : null}
                 </View>
 
                 <View style={styles.actionCard}>
-                  <Text style={styles.evidenceTitle}>Field Operations Workflow</Text>
+                  <Text style={styles.evidenceTitle}>{t('field_ops_workflow')}</Text>
                   <View style={styles.uploadActionsRow}>
                     <TouchableOpacity
                       style={[
@@ -300,10 +371,10 @@ export default function NotificationDetailScreen() {
                       />
                       <Text style={styles.primaryBtnText}>
                         {checkingIn
-                          ? 'Checking In...'
+                          ? t('checking_in_btn')
                           : job.check_in_at
-                          ? 'Checked In'
-                          : 'Check In'}
+                          ? t('checked_in_btn')
+                          : t('check_in_btn')}
                       </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -315,7 +386,7 @@ export default function NotificationDetailScreen() {
                       }}
                     >
                       <Ionicons name="sync-outline" size={18} color={COLORS.text} />
-                      <Text style={styles.statusBtnText}>Update Status</Text>
+                      <Text style={styles.statusBtnText}>{t('update_status_btn')}</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -326,7 +397,7 @@ export default function NotificationDetailScreen() {
                     }
                   >
                     <Ionicons name="clipboard-outline" size={18} color={COLORS.primary} />
-                    <Text style={styles.uploadBtnText}>Open Site Inspection Form</Text>
+                    <Text style={styles.uploadBtnText}>{t('open_site_inspection')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -336,7 +407,7 @@ export default function NotificationDetailScreen() {
                     }
                   >
                     <Ionicons name="checkmark-done-outline" size={18} color={COLORS.primary} />
-                    <Text style={styles.uploadBtnText}>Open Completion &amp; EV Config</Text>
+                    <Text style={styles.uploadBtnText}>{t('open_completion_report')}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -410,14 +481,6 @@ export default function NotificationDetailScreen() {
                   )}
                 </View>
 
-                <TouchableOpacity
-                  style={styles.primaryBtn}
-                  onPress={() =>
-                    router.push({ pathname: '/tracking-maps', params: { id: String(job.id) } })
-                  }
-                >
-                  <Text style={styles.primaryBtnText}>Open Tracking Maps</Text>
-                </TouchableOpacity>
               </>
             )}
           </ScrollView>

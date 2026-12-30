@@ -16,7 +16,9 @@ import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../src/components/ModernAlert';
+import { useTranslation } from '../src/i18n/translations';
 import { installerService } from '../src/services/api';
+import { enqueueOfflineAction, isNetworkOfflineError } from '../src/services/offlineQueue';
 import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 import {
   INSPECTION_VIDEO_TIMEOUT,
@@ -51,6 +53,7 @@ const PHOTO_CATEGORIES = [
 
 export default function SiteInspectionScreen() {
   const router = useRouter();
+  const { t } = useTranslation();
   const { id } = useLocalSearchParams();
 
   const [loading, setLoading] = useState(true);
@@ -268,6 +271,20 @@ export default function SiteInspectionScreen() {
         message: res.data?.message || 'Site Inspection saved successfully.',
       });
     } catch (err) {
+      if (isNetworkOfflineError(err)) {
+        await enqueueOfflineAction({
+          type: 'site_inspection',
+          confirmationId: id,
+          payload: { ...form, action },
+        });
+        setAlertState({
+          visible: true,
+          tone: 'warning',
+          title: t('offline_saved_title'),
+          message: t('offline_saved_msg'),
+        });
+        return;
+      }
       setAlertState({
         visible: true,
         tone: 'danger',
@@ -287,7 +304,7 @@ export default function SiteInspectionScreen() {
             <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
               <Ionicons name="chevron-back" size={22} color={COLORS.text} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Site Inspection</Text>
+            <Text style={styles.headerTitle}>{t('site_inspection_title')}</Text>
           </View>
 
           {loading ? (

@@ -16,18 +16,43 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
+import { useTranslation } from '../../src/i18n/translations';
 import api, { installerService } from '../../src/services/api';
+import { getOfflineQueue, syncOfflineQueue } from '../../src/services/offlineQueue';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function HomeScreen() {
+  const { lang, toggleLang, t } = useTranslation();
   const [user, setUser] = useState(null);
   const [readyToClaim, setReadyToClaim] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
+  const [syncingOffline, setSyncingOffline] = useState(false);
   const [alertState, setAlertState] = useState({ visible: false, title: '', message: '' });
   const router = useRouter();
   const [unreadCount, setUnreadCount] = useState(0);
+
+  const checkAndSyncOffline = useCallback(async (manual = false) => {
+    const queue = await getOfflineQueue();
+    setPendingOfflineCount(queue.length);
+    if (queue.length === 0) return;
+    setSyncingOffline(true);
+    try {
+      const res = await syncOfflineQueue(installerService);
+      setPendingOfflineCount(res.remaining);
+      if (manual && res.synced > 0) {
+        setAlertState({
+          visible: true,
+          title: t('sync_done_title'),
+          message: t('sync_done_msg'),
+        });
+      }
+    } finally {
+      setSyncingOffline(false);
+    }
+  }, [t]);
 
   const fetchUnreadCount = useCallback(async () => {
     try {
@@ -41,7 +66,8 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchUnreadCount();
-    }, [fetchUnreadCount])
+      checkAndSyncOffline(false);
+    }, [fetchUnreadCount, checkAndSyncOffline])
   );
 
   useEffect(() => {
@@ -93,16 +119,23 @@ export default function HomeScreen() {
     .toUpperCase();
   const readyLabel =
     readyToClaim === 1
-      ? '1 verified job is ready for you to claim.'
-      : `${readyToClaim} verified jobs are ready for you to claim.`;
+      ? `1 ${t('ready_to_claim_singular')}`
+      : `${readyToClaim} ${t('ready_to_claim_plural')}`;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.viewport}>
         <View style={styles.shell}>
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>Home</Text>
+            <Text style={styles.headerTitle}>{t('tab_home')}</Text>
             <View style={styles.headerRight}>
+              <TouchableOpacity
+                onPress={toggleLang}
+                style={styles.langPill}
+                accessibilityLabel="Switch language"
+              >
+                <Text style={styles.langPillText}>{lang === 'bm' ? 'BM' : 'EN'}</Text>
+              </TouchableOpacity>
               <Image
                 source={require('../../src/assets/logo-amtech-header.png')}
                 style={styles.headerLogo}
@@ -151,9 +184,31 @@ export default function HomeScreen() {
               }
             >
               <View style={styles.greeting}>
-                <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
-                <Text style={styles.greetingSub}>What would you like to do?</Text>
+                <Text style={styles.greetingTitle}>{t('hello')}, {firstName}</Text>
+                <Text style={styles.greetingSub}>{t('home_subtitle')}</Text>
               </View>
+
+              {pendingOfflineCount > 0 ? (
+                <TouchableOpacity
+                  style={styles.offlineBanner}
+                  disabled={syncingOffline}
+                  onPress={() => checkAndSyncOffline(true)}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="cloud-upload-outline" size={20} color="#B45309" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.offlineTitle}>
+                      {t('pending_sync_title')} ({pendingOfflineCount})
+                    </Text>
+                    <Text style={styles.offlineSub}>
+                      {pendingOfflineCount} {t('pending_sync_sub')}
+                    </Text>
+                  </View>
+                  <Text style={styles.offlineCta}>
+                    {syncingOffline ? t('syncing') : t('sync_now')}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
 
               {errorMessage ? (
                 <TouchableOpacity
@@ -172,12 +227,12 @@ export default function HomeScreen() {
                 onPress={() => router.push('/claim/select-job')}
               >
                 <Ionicons name="add-circle-outline" size={32} color={COLORS.white} />
-                <Text style={styles.heroTitle}>Submit a new claim</Text>
+                <Text style={styles.heroTitle}>{t('submit_new_claim')}</Text>
                 <Text style={styles.heroDesc}>
-                  Choose a job and submit your claim{'\n'}in 4 easy steps.
+                  {t('submit_new_claim_desc')}
                 </Text>
                 <View style={styles.heroCta}>
-                  <Text style={styles.heroCtaText}>Get started</Text>
+                  <Text style={styles.heroCtaText}>{t('get_started')}</Text>
                   <Ionicons name="chevron-forward" size={22} color={COLORS.white} />
                 </View>
               </TouchableOpacity>
@@ -189,8 +244,8 @@ export default function HomeScreen() {
               >
                 <Ionicons name="receipt-outline" size={26} color={COLORS.primary} />
                 <View style={styles.actionBody}>
-                  <Text style={styles.actionTitle}>Claim history</Text>
-                  <Text style={styles.actionSub}>Check your claim status</Text>
+                  <Text style={styles.actionTitle}>{t('claim_history')}</Text>
+                  <Text style={styles.actionSub}>{t('claim_history_desc')}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={COLORS.textLight} />
               </TouchableOpacity>
@@ -202,8 +257,8 @@ export default function HomeScreen() {
               >
                 <Ionicons name="wallet-outline" size={26} color={COLORS.primary} />
                 <View style={styles.actionBody}>
-                  <Text style={styles.actionTitle}>Payment history</Text>
-                  <Text style={styles.actionSub}>View your received payments</Text>
+                  <Text style={styles.actionTitle}>{t('payment_history')}</Text>
+                  <Text style={styles.actionSub}>{t('payment_history_desc')}</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={COLORS.textLight} />
               </TouchableOpacity>
@@ -441,6 +496,43 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
     lineHeight: 21,
+    color: COLORS.primary,
+  },
+  langPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.mint,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+  },
+  langPillText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primary,
+  },
+  offlineBanner: {
+    backgroundColor: COLORS.warningBg,
+    borderRadius: RADIUS.l,
+    borderWidth: 1,
+    borderColor: COLORS.warning,
+    padding: SPACING.m,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  offlineTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.warning,
+  },
+  offlineSub: {
+    fontSize: 12,
+    color: COLORS.text,
+  },
+  offlineCta: {
+    fontSize: 12,
+    fontWeight: '800',
     color: COLORS.primary,
   },
 });

@@ -29,7 +29,6 @@ const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'pending_assignment', label: 'Pending' },
   { key: 'assigned', label: 'Assigned' },
-  { key: 'on_the_way', label: 'On The Way' },
   { key: 'arrived', label: 'Arrived' },
   { key: 'in_progress', label: 'In Progress' },
   { key: 'completed', label: 'Completed' },
