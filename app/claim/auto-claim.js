@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -33,6 +34,12 @@ export default function AutoClaimScreen() {
   const [existingClaimNumber, setExistingClaimNumber] = useState(null);
   const [breakdown, setBreakdown] = useState(null);
   const [installerNotes, setInstallerNotes] = useState('');
+  const [customerAddress, setCustomerAddress] = useState('');
+  const [mileageRate, setMileageRate] = useState(0.7);
+  const [mileageKmInput, setMileageKmInput] = useState('');
+  const [mileageProofPath, setMileageProofPath] = useState('');
+  const [mileageProofPreview, setMileageProofPreview] = useState('');
+  const [uploadingMileageProof, setUploadingMileageProof] = useState(false);
 
   // Itemized material purchases
   const [materials, setMaterials] = useState([]);
@@ -62,6 +69,13 @@ export default function AutoClaimScreen() {
       setAlreadyClaimed(Boolean(res.data?.already_claimed));
       setExistingClaimNumber(res.data?.existing_claim_number || null);
       setBreakdown(res.data?.breakdown || null);
+      setCustomerAddress(res.data?.installation_address || '');
+      const rateFromServer = Number(res.data?.mileage_rate ?? res.data?.breakdown?.mileage?.rate_per_km ?? 0.7);
+      setMileageRate(rateFromServer > 0 ? rateFromServer : 0.7);
+      const initialKm = Number(res.data?.breakdown?.mileage?.distance_km || 0);
+      if (initialKm > 0) {
+        setMileageKmInput(String(initialKm));
+      }
     } catch (err) {
       setErrorMsg(
         err?.response?.data?.message ||
@@ -181,16 +195,95 @@ export default function AutoClaimScreen() {
     setMaterials((prev) => prev.filter((m) => m.local_id !== localId));
   };
 
+  const openMapsRoute = () => {
+    const dest = encodeURIComponent(customerAddress || 'Malaysia');
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`).catch(() => {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Unable to Open Maps',
+        message: 'Please open Google Maps or Waze manually to check the one-way distance.',
+      });
+    });
+  };
+
+  const pickMileageProof = async (source) => {
+    try {
+      const perm =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (perm.status !== 'granted') {
+        setAlertState({
+          visible: true,
+          tone: 'danger',
+          title: 'Permission Required',
+          message: 'Please grant gallery or camera permission to upload the Maps/Waze screenshot.',
+        });
+        return;
+      }
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync({ quality: 0.75, mediaTypes: ['images'] })
+          : await ImagePicker.launchImageLibraryAsync({ quality: 0.75, mediaTypes: ['images'] });
+
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+
+      setUploadingMileageProof(true);
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        name: asset.fileName || `mileage_proof_${Date.now()}.jpg`,
+        type: asset.mimeType || 'image/jpeg',
+      });
+      formData.append('evidence_type', 'mileage_proof');
+      formData.append('stage', 'material');
+      formData.append('category', 'other');
+
+      const uploadRes = await installerService.uploadEvidence(id, formData);
+      const filePath = uploadRes.data?.evidence?.file_path;
+      if (!filePath) throw new Error('Missing file path');
+
+      setMileageProofPath(filePath);
+      setMileageProofPreview(asset.uri);
+    } catch (_e) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Upload Failed',
+        message: 'Could not upload Maps/Waze screenshot. Please try again.',
+      });
+    } finally {
+      setUploadingMileageProof(false);
+    }
+  };
+
   const labourTotal = Number(breakdown?.labour_total || 0);
-  const mileageAmount = Number(breakdown?.mileage?.amount || 0);
+  const parsedMileageKm = Math.max(0, parseFloat(mileageKmInput) || 0);
+  const mileageAmount = Number((parsedMileageKm * mileageRate).toFixed(2));
   const materialTotal = materials.reduce((sum, m) => sum + Number(m.subtotal || 0), 0);
   const grandTotal = labourTotal + mileageAmount + materialTotal;
 
   const handleSubmit = async () => {
+    if (parsedMileageKm > 0 && !mileageProofPath) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Maps/Waze Screenshot Required',
+        message: 'Please upload a screenshot from Google Maps or Waze showing the one-way distance before submitting your transport claim.',
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
         installer_notes: installerNotes.trim() || undefined,
+        mileage_km: parsedMileageKm,
+        mileage_proof_path: mileageProofPath || undefined,
         materials: materials.map((m) => ({
           item_name: m.item_name,
           supplier_name: m.supplier_name,
@@ -279,23 +372,68 @@ export default function AutoClaimScreen() {
                 </View>
               </View>
 
-              {/* One-Way Mileage */}
+              {/* One-Way Mileage / Transport Claim */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>ONE-WAY MILEAGE</Text>
-                <View style={styles.rowItem}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.itemTitle}>
-                      {Number(breakdown?.mileage?.distance_km || 0).toFixed(2)} km × RM
-                      {Number(breakdown?.mileage?.rate_per_km || 0.7).toFixed(2)}/km
-                    </Text>
-                    <Text style={styles.itemSub}>
-                      {breakdown?.mileage?.base_address
-                        ? `Base: ${breakdown.mileage.base_address}`
-                        : 'Base location not configured (Admin can review distance)'}
-                    </Text>
-                  </View>
-                  <Text style={styles.itemAmt}>RM{mileageAmount.toFixed(2)}</Text>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.sectionTitle}>TRANSPORT CLAIM (ONE-WAY · RM{mileageRate.toFixed(2)}/KM)</Text>
+                  {customerAddress ? (
+                    <TouchableOpacity style={styles.addChip} onPress={openMapsRoute}>
+                      <Ionicons name="navigate-outline" size={14} color={COLORS.primary} />
+                      <Text style={styles.addChipText}>Open Maps</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
+
+                <Text style={styles.emptyMeta}>
+                  Check one-way distance from your home to the installation site using Google Maps or Waze, enter the KM below, and attach the screenshot.
+                </Text>
+
+                <View style={styles.mileageInputRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.receiptLabel}>One-Way Distance (KM)</Text>
+                    <TextInput
+                      style={[styles.input, { marginBottom: 0 }]}
+                      value={mileageKmInput}
+                      onChangeText={setMileageKmInput}
+                      placeholder="e.g. 50"
+                      keyboardType="decimal-pad"
+                      editable={!alreadyClaimed}
+                    />
+                  </View>
+                  <View style={styles.mileageCalcBox}>
+                    <Text style={styles.receiptLabel}>Transport Claim</Text>
+                    <Text style={styles.itemAmt}>RM{mileageAmount.toFixed(2)}</Text>
+                  </View>
+                </View>
+
+                {parsedMileageKm > 0 && !alreadyClaimed ? (
+                  <View style={{ marginTop: 4 }}>
+                    <Text style={styles.receiptLabel}>Google Maps / Waze Distance Screenshot (Required)</Text>
+                    <View style={styles.twoCol}>
+                      <TouchableOpacity
+                        style={styles.secondaryBtn}
+                        onPress={() => pickMileageProof('gallery')}
+                        disabled={uploadingMileageProof}
+                      >
+                        <Ionicons name="images-outline" size={16} color={COLORS.primary} />
+                        <Text style={styles.secondaryBtnText}>
+                          {uploadingMileageProof ? 'Uploading...' : 'Upload Screenshot'}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.secondaryBtn}
+                        onPress={() => pickMileageProof('camera')}
+                        disabled={uploadingMileageProof}
+                      >
+                        <Ionicons name="camera-outline" size={16} color={COLORS.primary} />
+                        <Text style={styles.secondaryBtnText}>Camera</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {mileageProofPreview ? (
+                      <Image source={{ uri: mileageProofPreview }} style={styles.receiptPreview} />
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
 
               {/* Material Purchases */}
@@ -615,5 +753,16 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.m,
     marginTop: 8,
     marginBottom: 8,
+  },
+  mileageInputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 12,
+  },
+  mileageCalcBox: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingBottom: 8,
+    minWidth: 96,
   },
 });

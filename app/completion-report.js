@@ -22,6 +22,7 @@ import { COLORS, RADIUS, SPACING } from '../src/styles/theme';
 const COMPLETION_CATS = [
   { key: 'before', label: 'Before' },
   { key: 'after', label: 'After' },
+  { key: 'completion_video', label: 'Completion Video' },
   { key: 'serial_number', label: 'Serial No.' },
   { key: 'commissioning', label: 'Commissioning' },
   { key: 'vehicle_screen', label: 'Vehicle Screen' },
@@ -128,24 +129,38 @@ export default function CompletionReportScreen() {
       return;
     }
 
+    const isVideo = selectedCat === 'completion_video';
+    const pickerOpts = isVideo
+      ? { mediaTypes: ['videos'], videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium }
+      : { quality: 0.6, mediaTypes: ['images'] };
+
     const res =
       source === 'camera'
-        ? await ImagePicker.launchCameraAsync({ quality: 0.6, mediaTypes: ['images'] })
-        : await ImagePicker.launchImageLibraryAsync({ quality: 0.6, mediaTypes: ['images'] });
+        ? await ImagePicker.launchCameraAsync(pickerOpts)
+        : await ImagePicker.launchImageLibraryAsync(pickerOpts);
 
     if (res.canceled || !res.assets?.[0]) return;
     const asset = res.assets[0];
     const formData = new FormData();
-    formData.append('stage', selectedCat === 'vehicle_screen' ? 'charging_test' : selectedCat === 'commissioning' ? 'commissioning' : 'completion');
-    formData.append('evidence_type', 'work_photo');
+    formData.append(
+      'stage',
+      isVideo
+        ? 'completion'
+        : selectedCat === 'vehicle_screen'
+          ? 'charging_test'
+          : selectedCat === 'commissioning'
+            ? 'commissioning'
+            : 'completion'
+    );
+    formData.append('evidence_type', isVideo ? 'completion_video' : 'work_photo');
     formData.append('category', selectedCat);
     if (Platform.OS === 'web' && asset.file) {
       formData.append('file', asset.file);
     } else {
       formData.append('file', {
         uri: asset.uri,
-        name: asset.fileName || `${selectedCat}-${Date.now()}.jpg`,
-        type: asset.mimeType || 'image/jpeg',
+        name: asset.fileName || `${selectedCat}-${Date.now()}.${isVideo ? 'mp4' : 'jpg'}`,
+        type: asset.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg'),
       });
     }
 
@@ -156,15 +171,15 @@ export default function CompletionReportScreen() {
       setAlertState({
         visible: true,
         tone: 'success',
-        title: 'Photo Uploaded',
-        message: 'Completion photo uploaded successfully.',
+        title: isVideo ? 'Video Uploaded' : 'Photo Uploaded',
+        message: isVideo ? 'Completion video uploaded successfully.' : 'Completion photo uploaded successfully.',
       });
     } catch (err) {
       setAlertState({
         visible: true,
         tone: 'danger',
         title: 'Upload Failed',
-        message: err?.response?.data?.message || 'Unable to upload photo.',
+        message: err?.response?.data?.message || (isVideo ? 'Unable to upload video.' : 'Unable to upload photo.'),
       });
     } finally {
       setUploading(false);
@@ -366,9 +381,9 @@ export default function CompletionReportScreen() {
                 )}
               </View>
 
-              {/* 5. Completion & Charging Photos */}
+              {/* 5. Completion & Charging Photos & Video */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>5. Completion &amp; Charging Photos ({evidences.length})</Text>
+                <Text style={styles.sectionTitle}>5. Completion Photos &amp; Video ({evidences.length})</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   {COMPLETION_CATS.map((c) => (
                     <TouchableOpacity
@@ -382,14 +397,31 @@ export default function CompletionReportScreen() {
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
+                {selectedCat === 'completion_video' ? (
+                  <Text style={styles.subInfo}>
+                    Record or select a video of the completed EV charger installation ({evidences.filter((e) => e.category === 'completion_video' || e.media_type === 'video').length} video uploaded).
+                  </Text>
+                ) : null}
                 <View style={styles.pillRow}>
                   <TouchableOpacity style={styles.mediaBtn} disabled={uploading} onPress={() => uploadPhoto('camera')}>
-                    <Ionicons name="camera-outline" size={18} color={COLORS.primary} />
-                    <Text style={styles.mediaBtnText}>{uploading ? 'Uploading...' : 'Camera'}</Text>
+                    <Ionicons
+                      name={selectedCat === 'completion_video' ? 'videocam-outline' : 'camera-outline'}
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                    <Text style={styles.mediaBtnText}>
+                      {uploading ? 'Uploading...' : selectedCat === 'completion_video' ? 'Record Video' : 'Camera'}
+                    </Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={styles.mediaBtn} disabled={uploading} onPress={() => uploadPhoto('gallery')}>
-                    <Ionicons name="images-outline" size={18} color={COLORS.primary} />
-                    <Text style={styles.mediaBtnText}>Gallery</Text>
+                    <Ionicons
+                      name={selectedCat === 'completion_video' ? 'film-outline' : 'images-outline'}
+                      size={18}
+                      color={COLORS.primary}
+                    />
+                    <Text style={styles.mediaBtnText}>
+                      {selectedCat === 'completion_video' ? 'Video Gallery' : 'Gallery'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>
