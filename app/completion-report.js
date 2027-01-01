@@ -42,13 +42,6 @@ export default function CompletionReportScreen() {
   const [alertState, setAlertState] = useState({ visible: false, tone: 'success', title: '', message: '' });
 
   const [form, setForm] = useState({
-    actual_cable_length_m: '',
-    actual_extra_holes: '0',
-    actual_hacking_length_m: '0',
-    actual_grounding_rods: '0',
-    actual_enclosure_boxes: '0',
-    additional_work_notes: '',
-    completion_remarks: '',
     wallbox_source: 'amtechev',
     wallbox_serial_number: '',
     commissioning_result: 'not_tested',
@@ -190,8 +183,6 @@ export default function CompletionReportScreen() {
     setSaving(true);
     try {
       const numericKeys = [
-        'actual_cable_length_m', 'actual_extra_holes', 'actual_hacking_length_m',
-        'actual_grounding_rods', 'actual_enclosure_boxes',
         'wallbox_configured_current_a', 'wallbox_max_power_kw',
         'vehicle_selected_current_a', 'vehicle_max_current_a',
         'actual_measured_current_a', 'actual_charging_power_kw',
@@ -231,7 +222,7 @@ export default function CompletionReportScreen() {
         visible: true,
         tone: 'danger',
         title: 'Submission Failed',
-        message: err?.response?.data?.message || 'Please check required fields (Actual Cable, Serial Number, Test Results).',
+        message: err?.response?.data?.message || 'Please check the serial number and required test results.',
       });
     } finally {
       setSaving(false);
@@ -253,25 +244,10 @@ export default function CompletionReportScreen() {
             <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 40 }} />
           ) : (
             <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-              {/* 1. Actual Installation Quantities */}
+              {/* 1. Wallbox Information */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>1. Actual Installation Quantities</Text>
-                <Text style={styles.subInfo}>
-                  #{job?.reference_number} · {job?.customer_name} (Claims use actual quantities, not inspection estimates)
-                </Text>
-                <View style={styles.grid2}>
-                  <Field label="Actual Cable Installed (m) *" numeric value={form.actual_cable_length_m} onChangeText={(v) => setField('actual_cable_length_m', v)} />
-                  <Field label="Extra Holes" numeric value={form.actual_extra_holes} onChangeText={(v) => setField('actual_extra_holes', v)} />
-                  <Field label="Hacking & Conceal (m)" numeric value={form.actual_hacking_length_m} onChangeText={(v) => setField('actual_hacking_length_m', v)} />
-                  <Field label="Grounding Rods" numeric value={form.actual_grounding_rods} onChangeText={(v) => setField('actual_grounding_rods', v)} />
-                  <Field label="Enclosure Boxes" numeric value={form.actual_enclosure_boxes} onChangeText={(v) => setField('actual_enclosure_boxes', v)} />
-                </View>
-                <Field label="Completion Remarks" multiline value={form.completion_remarks} onChangeText={(v) => setField('completion_remarks', v)} />
-              </View>
-
-              {/* 2. Wallbox Information (2 Mandatory Fields Only) */}
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>2. Wallbox Information</Text>
+                <Text style={styles.sectionTitle}>1. Wallbox Information</Text>
+                <Text style={styles.subInfo}>#{job?.reference_number} · {job?.customer_name}</Text>
                 <Text style={styles.fieldLabel}>Wallbox Source *</Text>
                 <View style={styles.pillRow}>
                   {[
@@ -297,9 +273,9 @@ export default function CompletionReportScreen() {
                 />
               </View>
 
-              {/* 3. Testing & Commissioning */}
+              {/* 2. Testing & Commissioning */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>3. Testing &amp; Commissioning</Text>
+                <Text style={styles.sectionTitle}>2. Testing &amp; Commissioning</Text>
                 <View style={styles.pillRow}>
                   {[
                     { key: 'passed', label: 'Passed' },
@@ -330,9 +306,9 @@ export default function CompletionReportScreen() {
                 </View>
               </View>
 
-              {/* 4. EV Charging Configuration */}
+              {/* 3. EV Charging Configuration */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>4. EV Charging Configuration</Text>
+                <Text style={styles.sectionTitle}>3. EV Charging Configuration</Text>
                 <Text style={styles.subTitle}>A. Wallbox Settings</Text>
                 <View style={styles.grid2}>
                   <Field label="Configured Current (A)" numeric value={form.wallbox_configured_current_a} onChangeText={(v) => setField('wallbox_configured_current_a', v)} />
@@ -381,9 +357,9 @@ export default function CompletionReportScreen() {
                 )}
               </View>
 
-              {/* 5. Completion & Charging Photos & Video */}
+              {/* 4. Completion & Charging Photos & Video */}
               <View style={styles.card}>
-                <Text style={styles.sectionTitle}>5. Completion Photos &amp; Video ({evidences.length})</Text>
+                <Text style={styles.sectionTitle}>4. Completion Photos &amp; Video ({evidences.length})</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   {COMPLETION_CATS.map((c) => (
                     <TouchableOpacity

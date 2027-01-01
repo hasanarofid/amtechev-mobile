@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,11 +17,15 @@ import ModernAlert from '../../src/components/ModernAlert';
 import StepHeader from '../../src/components/StepHeader';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { findMileageProof, mileageRouteUrl, requiresMileageProof } from '../../src/utils/mileage.mjs';
 
 export default function PhotosReceiptsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const job = useMemo(() => JSON.parse(params.job || '{}'), [params.job]);
+  const items = useMemo(() => JSON.parse(params.items || '[]'), [params.items]);
+  const needsMileage = requiresMileageProof(items);
+  const routeUrl = mileageRouteUrl(job.base_address, job.installation_address);
 
   const [evidences, setEvidences] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +50,7 @@ export default function PhotosReceiptsScreen() {
 
   const workPhotos = evidences.filter((e) => e.evidence_type === 'work_photo');
   const receipts = evidences.filter((e) => e.evidence_type === 'material_receipt');
+  const mileageProof = findMileageProof(evidences);
 
   const pickAndUpload = async (source, evidenceType) => {
     try {
@@ -96,7 +102,13 @@ export default function PhotosReceiptsScreen() {
         });
       }
 
-      await installerService.uploadEvidence(job.id, formData);
+      const response = await installerService.uploadEvidence(job.id, formData);
+      if (evidenceType === 'mileage_proof') {
+        const proof = response.data?.evidence;
+        if (!proof?.id || !proof.file_path) throw new Error('Missing mileage proof');
+        setEvidences((prev) => [{ ...proof, is_mine: true }, ...prev]);
+        return;
+      }
       await loadEvidences();
     } catch (err) {
       setAlertState({
@@ -125,6 +137,13 @@ export default function PhotosReceiptsScreen() {
   };
 
   const handleContinue = () => {
+    if (needsMileage && !mileageProof) {
+      setAlertState({
+        visible: true, tone: 'warning', title: 'Mileage proof required',
+        message: 'Upload a Google Maps or Waze screenshot showing the one-way route from your installer base to the customer site and the distance in km.',
+      });
+      return;
+    }
     if (workPhotos.length === 0) {
       setAlertState({
         visible: true,
@@ -141,6 +160,7 @@ export default function PhotosReceiptsScreen() {
         job: params.job,
         items: params.items,
         total: params.total,
+        ...(needsMileage ? { mileageProofId: String(mileageProof.id) } : {}),
       },
     });
   };
@@ -210,6 +230,27 @@ export default function PhotosReceiptsScreen() {
                   </View>
                 </View>
 
+                {needsMileage && (
+                  <View style={styles.card}>
+                    <Text style={styles.label}>Mileage proof · Required</Text>
+                    <Text style={styles.sub}>Upload a Google Maps or Waze screenshot showing both locations and the one-way distance in km.</Text>
+                    <Text style={styles.fileName}>From: {job.base_address || 'Installer base — confirm with admin'}</Text>
+                    <Text style={styles.fileName}>To: {job.installation_address || 'Customer site — confirm with admin'}</Text>
+                    {mileageProof && renderFileRow(mileageProof)}
+                    {routeUrl && (
+                      <TouchableOpacity style={styles.outlineBtn} onPress={() => Linking.openURL(routeUrl).catch(() => {
+                        setAlertState({ visible: true, tone: 'warning', title: 'Unable to Open Maps', message: 'Open Google Maps or Waze manually and enter both addresses.' });
+                      })}>
+                        <Ionicons name="navigate-outline" size={18} color={COLORS.primary} />
+                        <Text style={styles.outlineText}>Open Google Maps</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity style={styles.outlineBtn} disabled={Boolean(uploadingType)} onPress={() => pickAndUpload('gallery', 'mileage_proof')}>
+                      <Ionicons name="images-outline" size={18} color={COLORS.primary} />
+                      <Text style={styles.outlineText}>{uploadingType === 'mileage_proof' ? 'Uploading...' : mileageProof ? 'Replace screenshot' : 'Upload screenshot'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
                 <View style={styles.card}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.label}>Material receipts</Text>
@@ -255,7 +296,7 @@ export default function PhotosReceiptsScreen() {
           </ScrollView>
 
           <View style={styles.bottom}>
-            <TouchableOpacity style={styles.primaryBtn} onPress={handleContinue} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.primaryBtn} disabled={loading || Boolean(uploadingType)} onPress={handleContinue} activeOpacity={0.85}>
               <Text style={styles.primaryBtnText}>Review claim</Text>
             </TouchableOpacity>
           </View>

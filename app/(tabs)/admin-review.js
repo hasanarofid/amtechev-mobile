@@ -561,7 +561,7 @@ export default function AdminReviewScreen() {
                       </TouchableOpacity>
                     ) : null}
                     <Text style={styles.metaSmall} numberOfLines={1}>
-                      {ev.evidence_type === 'material_receipt' ? 'Receipt: ' : 'Photo: '}
+                      {ev.evidence_type === 'mileage_proof' ? 'Mileage proof: ' : ev.evidence_type === 'material_receipt' ? 'Receipt: ' : 'Photo: '}
                       {ev.original_name || 'Attachment'}
                     </Text>
                   </View>

@@ -20,6 +20,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import ModernAlert from '../../src/components/ModernAlert';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { mileageRouteUrl } from '../../src/utils/mileage.mjs';
 
 export default function AutoClaimScreen() {
   const router = useRouter();
@@ -29,6 +30,7 @@ export default function AutoClaimScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [manualClaim, setManualClaim] = useState(false);
 
   const [alreadyClaimed, setAlreadyClaimed] = useState(false);
   const [existingClaimNumber, setExistingClaimNumber] = useState(null);
@@ -64,6 +66,7 @@ export default function AutoClaimScreen() {
     if (!id) return;
     setLoading(true);
     setErrorMsg('');
+    setManualClaim(false);
     try {
       const res = await installerService.getAutoClaimPreview(id);
       setAlreadyClaimed(Boolean(res.data?.already_claimed));
@@ -77,6 +80,7 @@ export default function AutoClaimScreen() {
         setMileageKmInput(String(initialKm));
       }
     } catch (err) {
+      setManualClaim(err?.response?.data?.manual_claim_available === true);
       setErrorMsg(
         err?.response?.data?.message ||
           'Unable to load claim preview. Please complete the Completion Report first.'
@@ -195,9 +199,10 @@ export default function AutoClaimScreen() {
     setMaterials((prev) => prev.filter((m) => m.local_id !== localId));
   };
 
+  const baseAddress = breakdown?.mileage?.base_address;
+  const routeUrl = mileageRouteUrl(baseAddress, customerAddress);
   const openMapsRoute = () => {
-    const dest = encodeURIComponent(customerAddress || 'Malaysia');
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${dest}`).catch(() => {
+    Linking.openURL(routeUrl).catch(() => {
       setAlertState({
         visible: true,
         tone: 'warning',
@@ -335,6 +340,11 @@ export default function AutoClaimScreen() {
             <View style={styles.centerBox}>
               <Ionicons name="alert-circle-outline" size={44} color={COLORS.danger} />
               <Text style={styles.errorText}>{errorMsg}</Text>
+              {manualClaim && (
+                <TouchableOpacity style={styles.primaryBtn} onPress={() => router.replace({ pathname: '/claim/select-job', params: { jobId: String(id) } })}>
+                  <Text style={styles.primaryBtnText}>Open manual claim</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={styles.primaryBtn} onPress={() => router.back()}>
                 <Text style={styles.primaryBtnText}>Back to Job</Text>
               </TouchableOpacity>
@@ -376,7 +386,7 @@ export default function AutoClaimScreen() {
               <View style={styles.card}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.sectionTitle}>TRANSPORT CLAIM (ONE-WAY · RM{mileageRate.toFixed(2)}/KM)</Text>
-                  {customerAddress ? (
+                  {routeUrl ? (
                     <TouchableOpacity style={styles.addChip} onPress={openMapsRoute}>
                       <Ionicons name="navigate-outline" size={14} color={COLORS.primary} />
                       <Text style={styles.addChipText}>Open Maps</Text>
@@ -385,7 +395,13 @@ export default function AutoClaimScreen() {
                 </View>
 
                 <Text style={styles.emptyMeta}>
-                  Check one-way distance from your home to the installation site using Google Maps or Waze, enter the KM below, and attach the screenshot.
+                  From: {baseAddress || 'Installer base — confirm with admin'}
+                </Text>
+                <Text style={styles.emptyMeta}>
+                  To: {customerAddress || 'Customer site — confirm with admin'}
+                </Text>
+                <Text style={styles.emptyMeta}>
+                  Enter the one-way distance in km and attach a Google Maps or Waze screenshot showing both locations and the distance.
                 </Text>
 
                 <View style={styles.mileageInputRow}>

@@ -278,11 +278,17 @@ export default function AdminJobDetailScreen() {
                 <Text style={styles.sectionTitle}>Completion &amp; EV Charging Config</Text>
                 {comp ? (
                   <>
-                    <Row label="Actual Cable" value={`${comp.actual_cable_length_m} m`} />
-                    <Row
-                      label="Extra Work"
-                      value={`Holes: ${comp.actual_extra_holes} · Hacking: ${comp.actual_hacking_length_m}m · Rods: ${comp.actual_grounding_rods} · Box: ${comp.actual_enclosure_boxes}`}
-                    />
+                    {comp.has_actual_quantities === false ? (
+                      <Row label="Installation quantities" value="Not recorded · Manual claim" />
+                    ) : (
+                      <>
+                        <Row label="Actual Cable" value={`${comp.actual_cable_length_m} m`} />
+                        <Row
+                          label="Extra Work"
+                          value={`Holes: ${comp.actual_extra_holes} · Hacking: ${comp.actual_hacking_length_m}m · Rods: ${comp.actual_grounding_rods} · Box: ${comp.actual_enclosure_boxes}`}
+                        />
+                      </>
+                    )}
                     <Row
                       label="Wallbox"
                       value={`${comp.wallbox_source === 'amtechev' ? 'Amtech EV' : 'External'} · SN: ${comp.wallbox_serial_number}`}

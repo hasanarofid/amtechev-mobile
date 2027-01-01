@@ -15,6 +15,7 @@ import ModernAlert from '../../src/components/ModernAlert';
 import StepHeader from '../../src/components/StepHeader';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { findMileageProof, requiresMileageProof } from '../../src/utils/mileage.mjs';
 
 export default function ReviewClaimScreen() {
   const router = useRouter();
@@ -48,11 +49,14 @@ export default function ReviewClaimScreen() {
 
   const workPhotos = evidences.filter((e) => e.evidence_type === 'work_photo');
   const receipts = evidences.filter((e) => e.evidence_type === 'material_receipt');
+  const needsMileage = requiresMileageProof(items);
+  const mileageProof = needsMileage && params.mileageProofId ? findMileageProof(evidences, params.mileageProofId) : null;
 
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
       const payload = {
+        ...(mileageProof ? { mileage_proof_path: mileageProof.file_path } : {}),
         items: items.map((i) => ({
           claim_rate_id: i.claim_rate_id,
           quantity: i.quantity,
@@ -140,9 +144,10 @@ export default function ReviewClaimScreen() {
                       {receipts.length} {receipts.length === 1 ? 'receipt' : 'receipts'}
                     </Text>
                   </View>
-                  {evidences.map((ev) => (
+                  {needsMileage && !mileageProof && <Text style={styles.meta}>Mileage proof unavailable. Go back and upload the route screenshot.</Text>}
+                  {[...workPhotos, ...receipts, ...(mileageProof ? [mileageProof] : [])].map((ev) => (
                     <Text key={ev.id} style={styles.fileChip} numberOfLines={1}>
-                      • {ev.original_name} ({ev.evidence_type === 'material_receipt' ? 'Receipt' : 'Photo'})
+                      • {ev.original_name} ({ev.evidence_type === 'mileage_proof' ? 'Mileage proof' : ev.evidence_type === 'material_receipt' ? 'Receipt' : 'Photo'})
                     </Text>
                   ))}
                 </>
@@ -153,7 +158,7 @@ export default function ReviewClaimScreen() {
           <View style={styles.bottom}>
             <TouchableOpacity
               style={[styles.primaryBtn, submitting && { opacity: 0.7 }]}
-              disabled={submitting}
+              disabled={submitting || loadingEvidences || (needsMileage && !mileageProof)}
               onPress={handleSubmit}
               activeOpacity={0.85}
             >

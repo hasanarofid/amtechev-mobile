@@ -10,17 +10,19 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import StepHeader from '../../src/components/StepHeader';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function SelectJobScreen() {
   const router = useRouter();
+  const { jobId } = useLocalSearchParams();
   const [jobs, setJobs] = useState([]);
   const [rates, setRates] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [baseAddress, setBaseAddress] = useState('');
 
   useEffect(() => {
     installerService
@@ -29,11 +31,13 @@ export default function SelectJobScreen() {
         const list = res.data?.jobs || [];
         setJobs(list);
         setRates(res.data?.claim_rates || []);
-        if (list.length > 0) setSelectedId(list[0].confirmation?.id);
+        setBaseAddress(res.data?.base_address || '');
+        const selected = jobId ? list.find((entry) => String(entry.confirmation?.id) === jobId) : list[0];
+        setSelectedId(selected?.confirmation?.id ?? null);
       })
       .catch(() => setJobs([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [jobId]);
 
   const selectedJob = jobs.find((j) => j.confirmation?.id === selectedId)?.confirmation;
 
@@ -42,7 +46,7 @@ export default function SelectJobScreen() {
     router.push({
       pathname: '/claim/details',
       params: {
-        job: JSON.stringify(selectedJob),
+        job: JSON.stringify({ ...selectedJob, base_address: baseAddress }),
         rates: JSON.stringify(rates),
       },
     });

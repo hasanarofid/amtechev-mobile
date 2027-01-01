@@ -17,6 +17,8 @@ test('getInitials extracts uppercase initials safely', () => {
 
 test('formatCurrency formats numbers into RM with 2 decimals', () => {
   assert.equal(formatCurrency(250), 'RM250.00');
+  assert.equal(formatCurrency('0.70'), 'RM0.70');
+  assert.equal(formatCurrency(250 + 0.7), 'RM250.70');
   assert.equal(formatCurrency('440.5'), 'RM440.50');
   assert.equal(formatCurrency(NaN), 'RM0.00');
 });

@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import StepHeader from '../../src/components/StepHeader';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
+import { formatCurrency } from '../../src/utils/format';
 
 export default function ClaimDetailsScreen() {
   const router = useRouter();
@@ -57,7 +58,7 @@ export default function ClaimDetailsScreen() {
     perUnits.forEach((r) => {
       const q = Number(quantities[r.id] || 0);
       if (q > 0) {
-        items.push({ claim_rate_id: r.id, name: r.name, quantity: q, unit_rate: Number(r.default_rate) });
+        items.push({ claim_rate_id: r.id, code: r.code, name: r.name, quantity: q, unit_rate: Number(r.default_rate) });
       }
     });
 
@@ -96,7 +97,7 @@ export default function ClaimDetailsScreen() {
               <View key={r.id} style={styles.baseBanner}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.baseTitle}>{r.name}</Text>
-                  <Text style={styles.baseVal}>RM{Number(r.default_rate).toFixed(0)}</Text>
+                  <Text style={styles.baseVal}>{formatCurrency(r.default_rate)}</Text>
                 </View>
                 <Text style={styles.baseSub}>
                   {r.code === 'basic_installation'
@@ -138,7 +139,7 @@ export default function ClaimDetailsScreen() {
                     <View key={r.id} style={{ gap: 8 }}>
                       <Text style={styles.label}>{r.name}</Text>
                       <Text style={styles.unitMeta}>
-                        RM{Number(r.default_rate).toFixed(0)} / {r.unit_label || 'unit'}
+                        {formatCurrency(r.default_rate)} / {r.unit_label || 'unit'}
                         {r.code === 'extra_cable' ? ' · After first 5m basic coverage' : ''}
                       </Text>
                       <View style={styles.stepperRow}>
@@ -157,7 +158,7 @@ export default function ClaimDetailsScreen() {
                         >
                           <Text style={styles.stepBtnText}>+</Text>
                         </TouchableOpacity>
-                        <Text style={styles.stepAmt}>RM{sub.toFixed(0)}</Text>
+                        <Text style={styles.stepAmt}>{formatCurrency(sub)}</Text>
                       </View>
                     </View>
                   );
@@ -169,7 +170,7 @@ export default function ClaimDetailsScreen() {
           <View style={styles.bottom}>
             <View style={styles.rowBetween}>
               <Text style={styles.totalLabel}>Total claim</Text>
-              <Text style={styles.totalVal}>RM{total.toFixed(2)}</Text>
+              <Text style={styles.totalVal}>{formatCurrency(total)}</Text>
             </View>
             <TouchableOpacity style={styles.primaryBtn} onPress={handleContinue} activeOpacity={0.85}>
               <Text style={styles.primaryBtnText}>Continue to photos &amp; receipts</Text>
