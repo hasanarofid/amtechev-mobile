@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
     alignItems: 'center',
   },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 800, backgroundColor: COLORS.background },
   content: { padding: SPACING.l, gap: 16 },
   h2: { fontSize: 24, fontWeight: '700', color: COLORS.text },
   sub: { fontSize: 15, color: COLORS.textLight, lineHeight: 22 },

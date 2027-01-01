@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     width: '100%',
-    maxWidth: 430,
+    maxWidth: 800,
     backgroundColor: COLORS.background,
   },
   header: {

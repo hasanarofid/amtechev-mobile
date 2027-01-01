@@ -605,7 +605,7 @@ function Field({ label, value, onChangeText, placeholder, numeric = false, multi
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.canvas },
   viewport: { flex: 1, alignItems: 'center' },
-  shell: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 430 : '100%', backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 960, backgroundColor: COLORS.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

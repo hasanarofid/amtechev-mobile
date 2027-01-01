@@ -13,6 +13,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useAdminFilters } from '../../src/hooks/useAdminList';
+import { reportPeriod } from '../../src/utils/reportPeriod.mjs';
 import Select2FilterBar from '../../src/components/Select2FilterBar';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
@@ -32,8 +34,8 @@ export default function AdminAlertsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
-  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
+  const reset = useCallback(() => setSearch(''), []);
+  const { filter: category, setFilter: setCategory, dateFilter, setDateFilter } = useAdminFilters(reset);
 
   useEffect(() => {
     AsyncStorage.getItem('user').then((raw) => {
@@ -47,22 +49,27 @@ export default function AdminAlertsScreen() {
     });
   }, []);
 
+  const sequence = React.useRef(0);
   const loadAlerts = useCallback(async (isRefresh = false) => {
+    const current = ++sequence.current;
     if (!isRefresh) setLoading(true);
     try {
-      const res = await adminService.getAlerts();
-      setAlerts(res.data?.alerts || []);
+      const res = await adminService.getAlerts({ category, ...reportPeriod('all', dateFilter) });
+      if (current === sequence.current) setAlerts(res.data?.alerts || []);
     } catch {
-      setAlerts([]);
+      if (current === sequence.current) setAlerts([]);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current === sequence.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, []);
+  }, [category, dateFilter]);
 
   useFocusEffect(
     useCallback(() => {
       loadAlerts();
+      return () => { sequence.current += 1; };
     }, [loadAlerts])
   );
 
@@ -181,7 +188,7 @@ const styles = StyleSheet.create({
     backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
     alignItems: 'center',
   },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 960, backgroundColor: COLORS.background },
   header: {
     backgroundColor: COLORS.white,
     paddingHorizontal: SPACING.l,

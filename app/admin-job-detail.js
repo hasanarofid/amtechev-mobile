@@ -279,7 +279,7 @@ export default function AdminJobDetailScreen() {
                 {comp ? (
                   <>
                     {comp.has_actual_quantities === false ? (
-                      <Row label="Installation quantities" value="Not recorded · Manual claim" />
+                      <Row label="Installation quantities" value="Confirmed during Auto Claim" />
                     ) : (
                       <>
                         <Row label="Actual Cable" value={`${comp.actual_cable_length_m} m`} />
@@ -512,7 +512,7 @@ function Row({ label, value }) {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.canvas },
   viewport: { flex: 1, alignItems: 'center' },
-  shell: { flex: 1, width: '100%', maxWidth: Platform.OS === 'web' ? 430 : '100%', backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 960, backgroundColor: COLORS.background },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: SPACING.l, paddingVertical: SPACING.m, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.divider },
   backBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },

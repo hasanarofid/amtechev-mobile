@@ -84,7 +84,7 @@ export const installerService = {
 };
 
 export const adminService = {
-  getJobs: (status = 'all') => api.get('/v1/admin/jobs', { params: { status } }),
+  getJobs: (status = 'all', params = {}) => api.get('/v1/admin/jobs', { params: { status, ...params } }),
   getJobDetail: (confirmationId) => api.get(`/v1/admin/jobs/${confirmationId}`),
   assignInstaller: (confirmationId, payload) =>
     api.post(`/v1/admin/jobs/${confirmationId}/assign`, payload),
@@ -105,7 +105,7 @@ export const adminService = {
       timeout: 60000,
       signal,
     }),
-  getClaims: (status = 'all') => api.get('/v1/admin/claims', { params: { status } }),
+  getClaims: (status = 'all', params = {}) => api.get('/v1/admin/claims', { params: { status, ...params } }),
   reviewClaim: (claimId, payload) => api.post(`/v1/admin/claims/${claimId}/review`, payload),
   reviewClaimItem: (claimId, itemId, payload) =>
     api.post(`/v1/admin/claims/${claimId}/items/${itemId}/review`, payload),
@@ -115,7 +115,7 @@ export const adminService = {
     api.post(`/v1/admin/claims/${claimId}/pay`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
-  getAlerts: () => api.get('/v1/admin/alerts'),
+  getAlerts: (params = {}) => api.get('/v1/admin/alerts', { params }),
   getReports: (params = {}) => api.get('/v1/admin/reports', { params }),
   getWarrantyDetail: (type, id) => api.get(`/v1/admin/warranty/${type}/${id}`),
   updateWarrantyStatus: (type, id, payload) =>

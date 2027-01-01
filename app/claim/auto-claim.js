@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -21,16 +22,19 @@ import ModernAlert from '../../src/components/ModernAlert';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 import { mileageRouteUrl } from '../../src/utils/mileage.mjs';
+import { labourItems, quantityFields, validQuantities } from '../../src/utils/autoClaim.mjs';
 
 export default function AutoClaimScreen() {
   const router = useRouter();
+  const wide = useWindowDimensions().width >= 720;
   const { id, ref_no } = useLocalSearchParams();
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [manualClaim, setManualClaim] = useState(false);
+  const [quantities, setQuantities] = useState(null);
+  const [editing, setEditing] = useState(false);
 
   const [alreadyClaimed, setAlreadyClaimed] = useState(false);
   const [existingClaimNumber, setExistingClaimNumber] = useState(null);
@@ -66,12 +70,14 @@ export default function AutoClaimScreen() {
     if (!id) return;
     setLoading(true);
     setErrorMsg('');
-    setManualClaim(false);
     try {
       const res = await installerService.getAutoClaimPreview(id);
       setAlreadyClaimed(Boolean(res.data?.already_claimed));
       setExistingClaimNumber(res.data?.existing_claim_number || null);
       setBreakdown(res.data?.breakdown || null);
+      const suggested = res.data?.suggested_quantities;
+      setQuantities(suggested ? Object.fromEntries(quantityFields.map(([key]) => [key, String(suggested[key] ?? '')])) : null);
+      setEditing(Boolean(suggested && !validQuantities(suggested)));
       setCustomerAddress(res.data?.installation_address || '');
       const rateFromServer = Number(res.data?.mileage_rate ?? res.data?.breakdown?.mileage?.rate_per_km ?? 0.7);
       setMileageRate(rateFromServer > 0 ? rateFromServer : 0.7);
@@ -80,7 +86,6 @@ export default function AutoClaimScreen() {
         setMileageKmInput(String(initialKm));
       }
     } catch (err) {
-      setManualClaim(err?.response?.data?.manual_claim_available === true);
       setErrorMsg(
         err?.response?.data?.message ||
           'Unable to load claim preview. Please complete the Completion Report first.'
@@ -266,13 +271,20 @@ export default function AutoClaimScreen() {
     }
   };
 
-  const labourTotal = Number(breakdown?.labour_total || 0);
+  const labour = quantities ? labourItems(quantities, breakdown?.rate_snapshot || {})
+    : (breakdown?.items || []).filter((item) => item.item_group === 'labour');
+  const labourTotal = labour.reduce((sum, item) => sum + Number(item.subtotal), 0);
   const parsedMileageKm = Math.max(0, parseFloat(mileageKmInput) || 0);
   const mileageAmount = Number((parsedMileageKm * mileageRate).toFixed(2));
   const materialTotal = materials.reduce((sum, m) => sum + Number(m.subtotal || 0), 0);
   const grandTotal = labourTotal + mileageAmount + materialTotal;
 
   const handleSubmit = async () => {
+    if (quantities && !validQuantities(quantities)) {
+      setEditing(true);
+      setAlertState({ visible: true, tone: 'warning', title: 'Check quantities', message: 'Enter the installed cable length and check the work quantities before submitting.' });
+      return;
+    }
     if (parsedMileageKm > 0 && !mileageProofPath) {
       setAlertState({
         visible: true,
@@ -286,6 +298,7 @@ export default function AutoClaimScreen() {
     setSubmitting(true);
     try {
       const payload = {
+        ...(quantities ? { quantities } : {}),
         installer_notes: installerNotes.trim() || undefined,
         mileage_km: parsedMileageKm,
         mileage_proof_path: mileageProofPath || undefined,
@@ -303,7 +316,7 @@ export default function AutoClaimScreen() {
         visible: true,
         tone: 'success',
         title: 'Claim Submitted',
-        message: `Claim #${res.data?.claim?.claim_number || ''} has been generated from your Completion Report and sent to Finance.`,
+        message: `Claim #${res.data?.claim?.claim_number || ''} has been sent to Finance.`,
         onDone: () => router.replace('/(tabs)/claims'),
       });
     } catch (err) {
@@ -340,19 +353,14 @@ export default function AutoClaimScreen() {
             <View style={styles.centerBox}>
               <Ionicons name="alert-circle-outline" size={44} color={COLORS.danger} />
               <Text style={styles.errorText}>{errorMsg}</Text>
-              {manualClaim && (
-                <TouchableOpacity style={styles.primaryBtn} onPress={() => router.replace({ pathname: '/claim/select-job', params: { jobId: String(id) } })}>
-                  <Text style={styles.primaryBtnText}>Open manual claim</Text>
-                </TouchableOpacity>
-              )}
               <TouchableOpacity style={styles.primaryBtn} onPress={() => router.back()}>
                 <Text style={styles.primaryBtnText}>Back to Job</Text>
               </TouchableOpacity>
             </View>
           ) : (
-            <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+            <ScrollView contentContainerStyle={[styles.content, wide && styles.grid]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
               {alreadyClaimed ? (
-                <View style={styles.claimedBanner}>
+                <View style={[styles.claimedBanner, { width: '100%' }]}>
                   <Ionicons name="checkmark-circle" size={20} color={COLORS.primary} />
                   <Text style={styles.claimedText}>
                     Claim #{existingClaimNumber} has already been submitted for this job.
@@ -361,9 +369,27 @@ export default function AutoClaimScreen() {
               ) : null}
 
               {/* Labour Breakdown */}
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>LABOUR CLAIM (FROM COMPLETION REPORT)</Text>
-                {(breakdown?.items || []).map((item, idx) => (
+              <View style={[styles.card, wide && styles.gridCard]}>
+                <Text style={styles.sectionTitle}>LABOUR CLAIM</Text>
+                {quantities && !alreadyClaimed && (
+                  <>
+                    <Text style={styles.emptyMeta}>Check the installed quantities. Inspection estimates are pre-filled when available. The first 5 m of cable are included.</Text>
+                    <Text style={styles.itemSub}>{quantityFields.map(([key, label]) => `${label}: ${quantities[key] || '—'}`).join(' · ')}</Text>
+                    <TouchableOpacity style={styles.secondaryBtn} onPress={() => setEditing(!editing)}>
+                      <Text style={styles.secondaryBtnText}>{editing ? 'Done' : 'Edit quantities'}</Text>
+                    </TouchableOpacity>
+                    {editing && quantityFields.map(([key, label, max, decimal]) => (
+                      <View key={key} style={styles.rowBetween}>
+                        <Text style={styles.itemTitle}>{label}</Text>
+                        <TextInput style={[styles.input, { width: 100, marginBottom: 0 }]} value={quantities[key]}
+                          accessibilityLabel={label} keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
+                          onChangeText={(value) => setQuantities((prev) => ({ ...prev, [key]: value.replace(',', '.') }))}
+                          placeholder={`0–${max}`} />
+                      </View>
+                    ))}
+                  </>
+                )}
+                {labour.map((item, idx) => (
                   <View key={`${item.code}-${idx}`} style={styles.rowItem}>
                     <View style={{ flex: 1, paddingRight: 8 }}>
                       <Text style={styles.itemTitle}>{item.category_name}</Text>
@@ -383,9 +409,9 @@ export default function AutoClaimScreen() {
               </View>
 
               {/* One-Way Mileage / Transport Claim */}
-              <View style={styles.card}>
+              <View style={[styles.card, wide && styles.gridCard]}>
                 <View style={styles.rowBetween}>
-                  <Text style={styles.sectionTitle}>TRANSPORT CLAIM (ONE-WAY · RM{mileageRate.toFixed(2)}/KM)</Text>
+                  <Text style={[styles.sectionTitle, { flex: 1 }]}>TRANSPORT CLAIM (ONE-WAY · RM{mileageRate.toFixed(2)}/KM)</Text>
                   {routeUrl ? (
                     <TouchableOpacity style={styles.addChip} onPress={openMapsRoute}>
                       <Ionicons name="navigate-outline" size={14} color={COLORS.primary} />
@@ -453,7 +479,7 @@ export default function AutoClaimScreen() {
               </View>
 
               {/* Material Purchases */}
-              <View style={styles.card}>
+              <View style={[styles.card, wide && styles.gridCard]}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.sectionTitle}>MATERIAL PURCHASES (OPTIONAL)</Text>
                   {!alreadyClaimed ? (
@@ -498,7 +524,7 @@ export default function AutoClaimScreen() {
               </View>
 
               {/* Notes & Total */}
-              <View style={styles.card}>
+              <View style={[styles.card, wide && styles.gridCard]}>
                 <Text style={styles.sectionTitle}>INSTALLER NOTES</Text>
                 <TextInput
                   style={[styles.input, { minHeight: 72, textAlignVertical: 'top' }]}
@@ -518,12 +544,12 @@ export default function AutoClaimScreen() {
 
               {!alreadyClaimed ? (
                 <TouchableOpacity
-                  style={[styles.primaryBtn, submitting && { opacity: 0.6 }]}
-                  disabled={submitting}
+                  style={[styles.primaryBtn, { width: '100%' }, submitting && { opacity: 0.6 }]}
+                  disabled={submitting || uploadingMileageProof || uploadingReceipt}
                   onPress={handleSubmit}
                 >
                   <Text style={styles.primaryBtnText}>
-                    {submitting ? 'Submitting Claim...' : 'Submit Automatic Claim'}
+                    {submitting ? 'Submitting Claim...' : quantities ? 'Confirm & Submit Automatic Claim' : 'Submit Automatic Claim'}
                   </Text>
                 </TouchableOpacity>
               ) : null}
@@ -649,7 +675,7 @@ const styles = StyleSheet.create({
     backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
     alignItems: 'center',
   },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 800, backgroundColor: COLORS.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -665,6 +691,8 @@ const styles = StyleSheet.create({
   headerSub: { fontSize: 12, color: COLORS.textLight, marginTop: 2 },
   centerBox: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 14 },
   errorText: { textAlign: 'center', color: COLORS.textLight, fontSize: 14, lineHeight: 20 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start' },
+  gridCard: { width: '48.5%' },
   content: { padding: SPACING.m, gap: 12, paddingBottom: 32 },
   claimedBanner: {
     flexDirection: 'row',

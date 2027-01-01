@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Tabs } from 'expo-router';
@@ -7,23 +7,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from '../../src/i18n/translations';
 import { COLORS, RADIUS } from '../../src/styles/theme';
 
-function TabBarItem({ focused, label, activeIcon, inactiveIcon }) {
+function TabBarItem({ focused, activeIcon, inactiveIcon, color }) {
   return (
     <View style={[styles.tabPill, focused && styles.tabPillActive]}>
-      <Ionicons
-        name={focused ? activeIcon : inactiveIcon}
-        size={20}
-        color={focused ? COLORS.primary : COLORS.textLight}
-      />
-      <Text style={[styles.tabLabel, focused && styles.tabLabelActive]} numberOfLines={1}>
-        {label}
-      </Text>
+      <Ionicons name={focused ? activeIcon : inactiveIcon} size={22} color={color} />
     </View>
   );
 }
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const tablet = width >= 720;
   const { t } = useTranslation();
   const [role, setRole] = useState('installer');
 
@@ -48,12 +43,18 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false,
+        tabBarLabelPosition: 'below-icon',
+        tabBarActiveTintColor: COLORS.primary,
+        tabBarInactiveTintColor: COLORS.textLight,
+        tabBarHideOnKeyboard: true,
+        tabBarLabelStyle: [styles.tabLabel, { fontSize: tablet ? 13 : width < 360 ? 10 : 11 }],
+        tabBarIconStyle: styles.tabIcon,
         tabBarStyle: [
           styles.tabBar,
           {
-            paddingBottom: Math.max(insets.bottom, 10),
-            height: 64 + Math.max(insets.bottom, 10),
+            paddingBottom: Math.max(insets.bottom, 8),
+            paddingHorizontal: Math.max(insets.left, insets.right, (width - 960) / 2, 4),
+            height: (tablet ? 72 : 64) + Math.max(insets.bottom, 8),
           },
         ],
         tabBarItemStyle: styles.tabBarItem,
@@ -64,8 +65,8 @@ export default function TabLayout() {
         options={{
           title: t('tab_home'),
           href: isInstaller ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label={t('tab_home')} activeIcon="home" inactiveIcon="home-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="home" inactiveIcon="home-outline" />
           ),
         }}
       />
@@ -74,8 +75,8 @@ export default function TabLayout() {
         options={{
           title: 'Reports',
           href: isSuperAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Reports" activeIcon="bar-chart" inactiveIcon="bar-chart-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="bar-chart" inactiveIcon="bar-chart-outline" />
           ),
         }}
       />
@@ -84,8 +85,8 @@ export default function TabLayout() {
         options={{
           title: t('tab_claims'),
           href: isInstaller ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label={t('tab_claims')} activeIcon="receipt" inactiveIcon="receipt-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="receipt" inactiveIcon="receipt-outline" />
           ),
         }}
       />
@@ -94,8 +95,8 @@ export default function TabLayout() {
         options={{
           title: t('tab_payments'),
           href: isInstaller ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label={t('tab_payments')} activeIcon="wallet" inactiveIcon="wallet-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="wallet" inactiveIcon="wallet-outline" />
           ),
         }}
       />
@@ -104,8 +105,8 @@ export default function TabLayout() {
         options={{
           title: 'Assign',
           href: isInstallationAdmin || isSuperAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Assign" activeIcon="briefcase" inactiveIcon="briefcase-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="briefcase" inactiveIcon="briefcase-outline" />
           ),
         }}
       />
@@ -114,8 +115,8 @@ export default function TabLayout() {
         options={{
           title: 'Review',
           href: isFinanceAdmin || isSuperAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Review" activeIcon="document-text" inactiveIcon="document-text-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="document-text" inactiveIcon="document-text-outline" />
           ),
         }}
       />
@@ -124,8 +125,8 @@ export default function TabLayout() {
         options={{
           title: 'Alerts',
           href: isInstallationAdmin || isFinanceAdmin || isSuperAdmin ? undefined : null,
-          tabBarIcon: ({ focused }) => (
-            <TabBarItem focused={focused} label="Alerts" activeIcon="notifications" inactiveIcon="notifications-outline" />
+          tabBarIcon: ({ focused, color }) => (
+            <TabBarItem focused={focused} color={color} activeIcon="notifications" inactiveIcon="notifications-outline" />
           ),
         }}
       />
@@ -138,42 +139,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderTopWidth: 1,
     borderTopColor: COLORS.divider,
-    height: 76,
-    paddingTop: 10,
-    paddingBottom: 12,
-    paddingHorizontal: 16,
-    ...Platform.select({
-      web: {
-        maxWidth: 430,
-        width: '100%',
-        alignSelf: 'center',
-      },
-    }),
+    paddingTop: 5,
+    elevation: 5,
+    shadowColor: COLORS.text,
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
-  tabBarItem: {
-    paddingHorizontal: 2,
-  },
-  tabPill: {
-    width: '100%',
-    minWidth: 84,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.m,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    backgroundColor: COLORS.white,
-  },
-  tabPillActive: {
-    backgroundColor: COLORS.mint,
-  },
-  tabLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: COLORS.textLight,
-  },
-  tabLabelActive: {
-    fontWeight: '700',
-    color: COLORS.primary,
-  },
+  tabBarItem: { paddingHorizontal: 1 },
+  tabIcon: { width: 48, height: 32, flex: 0 },
+  tabPill: { width: 46, height: 30, borderRadius: RADIUS.xl, alignItems: 'center', justifyContent: 'center' },
+  tabPillActive: { backgroundColor: COLORS.mint },
+  tabLabel: { fontWeight: '600', marginTop: 3 },
 });

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -17,16 +18,20 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useAdminFilters, useAdminList } from '../../src/hooks/useAdminList';
 import ModernAlert from '../../src/components/ModernAlert';
 import Select2FilterBar from '../../src/components/Select2FilterBar';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
-import { getInitials, matchesDateFilter } from '../../src/utils/format';
+import { getInitials } from '../../src/utils/format';
 import { sanitizeUrl } from '../../src/utils/security';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
+  { key: 'completed_jobs', label: 'Completed + Verified' },
+  { key: 'active_jobs', label: 'Active / Pending' },
+  { key: 'tnb_upgrade', label: 'TNB Upgrades' },
   { key: 'pending_assignment', label: 'Pending' },
   { key: 'assigned', label: 'Assigned' },
   { key: 'arrived', label: 'Arrived' },
@@ -49,15 +54,21 @@ const STATUS_META = {
 
 export default function AdminAssignScreen() {
   const router = useRouter();
+  const wide = useWindowDimensions().width >= 720;
   const [initials, setInitials] = useState('AD');
-  const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [installerFilter, setInstallerFilter] = useState('all');
-  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
-  const [jobs, setJobs] = useState([]);
-  const [installers, setInstallers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const reset = useCallback(() => { setSearch(''); setInstallerFilter('all'); }, []);
+  const { filter, setFilter, dateFilter, setDateFilter } = useAdminFilters(reset);
+  const filterScroll = React.useRef(null);
+  useEffect(() => {
+    if (['completed_jobs', 'active_jobs', 'tnb_upgrade'].includes(filter)) {
+      filterScroll.current?.scrollTo({ x: 0, animated: false });
+    }
+  }, [filter]);
+  const { rows: jobs, installers, loading, refreshing, hasMore, error, load: loadJobs } = useAdminList(
+    adminService.getJobs, 'jobs', filter, dateFilter
+  );
 
   const [assignJob, setAssignJob] = useState(null);
   const [selectedInstallerId, setSelectedInstallerId] = useState(null);
@@ -83,25 +94,6 @@ export default function AdminAssignScreen() {
     });
   }, []);
 
-  const loadJobs = useCallback(async (isRefresh = false) => {
-    if (!isRefresh && jobs.length === 0) setLoading(true);
-    try {
-      const res = await adminService.getJobs(filter);
-      setJobs(res.data?.jobs || []);
-      setInstallers(res.data?.installers || []);
-    } catch {
-      if (jobs.length === 0) setJobs([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [filter, jobs.length]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadJobs();
-    }, [loadJobs])
-  );
 
   const openAssignModal = (job) => {
     setAssignJob(job);
@@ -252,6 +244,7 @@ export default function AdminAssignScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              ref={filterScroll}
               contentContainerStyle={styles.filterContent}
             >
               {FILTERS.map((f) => {
@@ -288,23 +281,24 @@ export default function AdminAssignScreen() {
           />
 
           <ScrollView
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, wide && styles.grid]}
             showsVerticalScrollIndicator={false}
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadJobs(true); }} />
+              <RefreshControl refreshing={refreshing} onRefresh={() => { loadJobs(true); }} />
             }
           >
-            {loading ? (
+            {error ? (
+              <TouchableOpacity style={[styles.emptyCard, { width: '100%' }]} onPress={() => loadJobs()}><Text style={styles.emptySub}>{error}</Text></TouchableOpacity>
+            ) : loading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
             ) : (() => {
               const q = search.trim().toLowerCase();
               const filteredJobs = jobs.filter((job) => {
-                if (!matchesDateFilter(job.installation_date || job.created_at, dateFilter)) return false;
                 if (installerFilter === 'unassigned') {
-                  if ((job.assigned_installers || []).length > 0) return false;
+                  if ((job.assignments || []).length > 0) return false;
                 } else if (installerFilter !== 'all') {
-                  const hasInst = (job.assigned_installers || []).some(
-                    (a) => String(a.id) === String(installerFilter)
+                  const hasInst = (job.assignments || []).some(
+                    (a) => String(a.installer_id) === String(installerFilter)
                   );
                   if (!hasInst) return false;
                 }
@@ -316,7 +310,7 @@ export default function AdminAssignScreen() {
 
               if (filteredJobs.length === 0) {
                 return (
-                  <View style={styles.emptyCard}>
+                  <View style={[styles.emptyCard, { width: '100%' }]}>
                     <Ionicons name="briefcase-outline" size={32} color={COLORS.textLight} />
                     <Text style={styles.emptyTitle}>No installation jobs</Text>
                     <Text style={styles.emptySub}>Try adjusting your search, date, or installer filter.</Text>
@@ -330,7 +324,7 @@ export default function AdminAssignScreen() {
                 const evCount = job.evidences?.length || 0;
 
                 return (
-                  <View key={job.id} style={styles.card}>
+                  <View key={job.id} style={[styles.card, wide && styles.gridCard]}>
                     <TouchableOpacity
                       activeOpacity={0.85}
                       onPress={() =>
@@ -385,6 +379,11 @@ export default function AdminAssignScreen() {
                 );
               });
             })()}
+            {hasMore && !loading && !error && (
+              <TouchableOpacity disabled={refreshing} style={[styles.primaryBtn, { width: '100%' }]} onPress={() => loadJobs(false, true)}>
+                <Text style={styles.primaryBtnText}>{refreshing ? 'Loading…' : 'Load more'}</Text>
+              </TouchableOpacity>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -642,7 +641,7 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 430 : '100%',
+    maxWidth: 960,
     backgroundColor: COLORS.background,
   },
   header: {
@@ -706,6 +705,8 @@ const styles = StyleSheet.create({
   filterPillActive: { backgroundColor: COLORS.primary },
   filterText: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
   filterTextActive: { color: COLORS.white },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start' },
+  gridCard: { width: '48.5%' },
   content: { padding: SPACING.l, gap: 12, paddingBottom: 32 },
   emptyCard: {
     backgroundColor: COLORS.white,

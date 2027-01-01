@@ -572,7 +572,7 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 430 : '100%',
+    maxWidth: 960,
     backgroundColor: COLORS.background,
   },
   header: {

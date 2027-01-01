@@ -10,14 +10,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import StepHeader from '../../src/components/StepHeader';
 import { installerService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 
 export default function SelectJobScreen() {
   const router = useRouter();
-  const { jobId } = useLocalSearchParams();
   const [jobs, setJobs] = useState([]);
   const [rates, setRates] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -32,12 +31,11 @@ export default function SelectJobScreen() {
         setJobs(list);
         setRates(res.data?.claim_rates || []);
         setBaseAddress(res.data?.base_address || '');
-        const selected = jobId ? list.find((entry) => String(entry.confirmation?.id) === jobId) : list[0];
-        setSelectedId(selected?.confirmation?.id ?? null);
+        if (list.length > 0) setSelectedId(list[0].confirmation?.id);
       })
       .catch(() => setJobs([]))
       .finally(() => setLoading(false));
-  }, [jobId]);
+  }, []);
 
   const selectedJob = jobs.find((j) => j.confirmation?.id === selectedId)?.confirmation;
 
@@ -136,7 +134,7 @@ const styles = StyleSheet.create({
     backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
     alignItems: 'center',
   },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 800, backgroundColor: COLORS.background },
   content: { padding: SPACING.l, gap: 16 },
   h2: { fontSize: 24, fontWeight: '700', color: COLORS.text },
   sub: { fontSize: 16, color: COLORS.textLight, lineHeight: 22 },

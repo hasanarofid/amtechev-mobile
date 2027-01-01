@@ -2,8 +2,8 @@
   "expo": {
     "name": "Amtechev Installer",
     "slug": "amtecev-installer",
-    "version": "1.0.1",
-    "orientation": "portrait",
+    "version": "1.0.2",
+    "orientation": "default",
     "icon": "./src/assets/app-icon.png",
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
@@ -12,7 +12,7 @@
       "supportsTablet": true
     },
     "android": {
-      "versionCode": 2,
+      "versionCode": 3,
       "package": "com.amtechev.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#000000",

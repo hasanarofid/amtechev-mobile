@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -18,16 +19,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useAdminFilters, useAdminList } from '../../src/hooks/useAdminList';
+import { reportPeriod } from '../../src/utils/reportPeriod.mjs';
 import ModernAlert from '../../src/components/ModernAlert';
 import Select2FilterBar from '../../src/components/Select2FilterBar';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
-import { getInitials, matchesDateFilter } from '../../src/utils/format';
+import { getInitials } from '../../src/utils/format';
 import { sanitizeUrl } from '../../src/utils/security';
 
 const FILTERS = [
   { key: 'all', label: 'All' },
+  { key: 'outstanding', label: 'Outstanding' },
   { key: 'submitted', label: 'Submitted' },
   { key: 'under_review', label: 'Under Review' },
   { key: 'approved', label: 'Approved' },
@@ -45,13 +49,19 @@ const STATUS_META = {
 
 export default function AdminReviewScreen() {
   const router = useRouter();
+  const wide = useWindowDimensions().width >= 720;
   const [initials, setInitials] = useState('FN');
-  const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
-  const [dateFilter, setDateFilter] = useState({ month: '', from: '', to: '' });
-  const [claims, setClaims] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const reset = useCallback(() => { setSearch(''); }, []);
+  const { filter, setFilter, dateFilter, setDateFilter } = useAdminFilters(reset);
+  const filterScroll = React.useRef(null);
+  useEffect(() => {
+    if (filter === 'paid') filterScroll.current?.scrollToEnd({ animated: false });
+    if (filter === 'all' || filter === 'outstanding') filterScroll.current?.scrollTo({ x: 0, animated: false });
+  }, [filter]);
+  const { rows: claims, setRows: setClaims, loading, refreshing, hasMore, error, load: loadClaims } = useAdminList(
+    adminService.getClaims, 'claims', filter, dateFilter
+  );
 
   const [reviewClaim, setReviewClaim] = useState(null);
   const [rejectMode, setRejectMode] = useState(false);
@@ -85,24 +95,6 @@ export default function AdminReviewScreen() {
     });
   }, []);
 
-  const loadClaims = useCallback(async (isRefresh = false) => {
-    if (!isRefresh && claims.length === 0) setLoading(true);
-    try {
-      const res = await adminService.getClaims(filter);
-      setClaims(res.data?.claims || []);
-    } catch {
-      if (claims.length === 0) setClaims([]);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [filter, claims.length]);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadClaims();
-    }, [loadClaims])
-  );
 
   const openReviewModal = (claim) => {
     setReviewClaim(claim);
@@ -149,9 +141,9 @@ export default function AdminReviewScreen() {
   };
 
   const refreshSelectedClaim = async (claimId) => {
-    const res = await adminService.getClaims(filter);
+    const res = await adminService.getClaims(filter, { ...reportPeriod('all', dateFilter), page: Math.floor(claims.findIndex((c) => c.id === claimId) / 25) + 1 });
     const updatedList = res.data?.claims || [];
-    setClaims(updatedList);
+    setClaims((prev) => prev.map((c) => updatedList.find((item) => item.id === c.id) || c));
     const found = updatedList.find((c) => c.id === claimId);
     if (found) setReviewClaim(found);
   };
@@ -322,6 +314,7 @@ export default function AdminReviewScreen() {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              ref={filterScroll}
               contentContainerStyle={styles.filterContent}
             >
               {FILTERS.map((f) => {
@@ -350,18 +343,19 @@ export default function AdminReviewScreen() {
           />
 
           <ScrollView
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, wide && styles.grid]}
             showsVerticalScrollIndicator={false}
             refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadClaims(true); }} />
+              <RefreshControl refreshing={refreshing} onRefresh={() => { loadClaims(true); }} />
             }
           >
-            {loading ? (
+            {error ? (
+              <TouchableOpacity style={[styles.emptyCard, { width: '100%' }]} onPress={() => loadClaims()}><Text style={styles.emptySub}>{error}</Text></TouchableOpacity>
+            ) : loading ? (
               <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 32 }} />
             ) : (() => {
               const q = search.trim().toLowerCase();
               const filteredClaims = claims.filter((claim) => {
-                if (!matchesDateFilter(claim.created_at || claim.submitted_at, dateFilter)) return false;
                 if (!q) return true;
                 return `${claim.claim_number || ''} ${claim.customer_name || ''} ${claim.installer_name || ''} ${claim.reference_number || ''}`
                   .toLowerCase()
@@ -370,7 +364,7 @@ export default function AdminReviewScreen() {
 
               if (filteredClaims.length === 0) {
                 return (
-                  <View style={styles.emptyCard}>
+                  <View style={[styles.emptyCard, { width: '100%' }]}>
                     <Ionicons name="receipt-outline" size={32} color={COLORS.textLight} />
                     <Text style={styles.emptyTitle}>No claims found</Text>
                     <Text style={styles.emptySub}>Try adjusting your search or date filter.</Text>
@@ -381,7 +375,7 @@ export default function AdminReviewScreen() {
               return filteredClaims.map((claim) => {
                 const st = STATUS_META[claim.status] || STATUS_META.submitted;
                 return (
-                  <View key={claim.id} style={styles.card}>
+                  <View key={claim.id} style={[styles.card, wide && styles.gridCard]}>
                     <View style={styles.rowBetween}>
                       <Text style={styles.kicker}>#{claim.claim_number}</Text>
                       <Text style={styles.amount}>RM{Number(claim.total_amount || 0).toFixed(2)}</Text>
@@ -439,6 +433,11 @@ export default function AdminReviewScreen() {
                 );
               });
             })()}
+            {hasMore && !loading && !error && (
+              <TouchableOpacity disabled={refreshing} style={[styles.emptyCard, { width: '100%' }]} onPress={() => loadClaims(false, true)}>
+                <Text style={styles.emptyTitle}>{refreshing ? 'Loading…' : 'Load more'}</Text>
+              </TouchableOpacity>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -799,7 +798,7 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     width: '100%',
-    maxWidth: Platform.OS === 'web' ? 430 : '100%',
+    maxWidth: 960,
     backgroundColor: COLORS.background,
   },
   header: {
@@ -858,6 +857,8 @@ const styles = StyleSheet.create({
   filterPillActive: { backgroundColor: COLORS.primary },
   filterText: { fontSize: 12, fontWeight: '700', color: COLORS.textLight },
   filterTextActive: { color: COLORS.white },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start' },
+  gridCard: { width: '48.5%' },
   content: { padding: SPACING.l, gap: 12, paddingBottom: 32 },
   emptyCard: {
     backgroundColor: COLORS.white,

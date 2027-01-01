@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     backgroundColor: Platform.OS === 'web' ? COLORS.canvas : COLORS.background,
     alignItems: 'center',
   },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 800, backgroundColor: COLORS.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

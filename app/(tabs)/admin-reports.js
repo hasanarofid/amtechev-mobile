@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +17,7 @@ import ModernDateFilter from '../../src/components/ModernDateFilter';
 import { adminService } from '../../src/services/api';
 import { COLORS, RADIUS, SPACING } from '../../src/styles/theme';
 import { getInitials } from '../../src/utils/format';
+import { reportLink, reportPeriod } from '../../src/utils/reportPeriod.mjs';
 
 const PERIODS = [
   { key: 'all', label: 'All Time' },
@@ -24,37 +26,20 @@ const PERIODS = [
   { key: 'today', label: 'Today' },
 ];
 
-function getPeriodParams(periodKey, customDate) {
-  if (customDate?.from && customDate?.to) {
-    return { from: customDate.from, to: customDate.to };
-  }
-  if (customDate?.month) {
-    const [y, m] = customDate.month.split('-').map(Number);
-    const first = `${y}-${String(m).padStart(2, '0')}-01`;
-    const lastDay = new Date(y, m, 0).getDate();
-    const last = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-    return { from: first, to: last };
-  }
-  const now = new Date();
-  const toIso = (d) => d.toISOString().slice(0, 10);
-  if (periodKey === 'today') {
-    const t = toIso(now);
-    return { from: t, to: t };
-  }
-  if (periodKey === '7d') {
-    const start = new Date(now);
-    start.setDate(now.getDate() - 6);
-    return { from: toIso(start), to: toIso(now) };
-  }
-  if (periodKey === 'month') {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    return { from: toIso(start), to: toIso(now) };
-  }
-  return {};
-}
+const CARDS = [
+  ['Completed Jobs', 'completed_installations', 'checkmark-done-circle-outline', COLORS.primary, 'admin-assign', 'completed_jobs'],
+  ['Active / Pending', 'pending_jobs', 'time-outline', '#B45309', 'admin-assign', 'active_jobs'],
+  ['TNB Upgrades', 'tnb_upgrade_recommendations', 'flash-outline', '#0369A1', 'admin-assign', 'tnb_upgrade'],
+  ['Pending Warranties', 'pending_warranties', 'shield-checkmark-outline', '#7C3AED', 'admin-alerts', 'warranty'],
+];
 
 export default function AdminReportsScreen() {
   const router = useRouter();
+  const wide = useWindowDimensions().width >= 720;
+  const sequence = React.useRef(0);
+  const [range, setRange] = useState({});
+  const [error, setError] = useState(false);
+  const openList = (screen, filter) => router.push(reportLink(screen, filter, range));
   const [initials, setInitials] = useState('MA');
   const [userName, setUserName] = useState('Master Admin');
   const [period, setPeriod] = useState('all');
@@ -80,25 +65,33 @@ export default function AdminReportsScreen() {
 
   const loadReports = useCallback(
     async (isRefresh = false) => {
-      if (!isRefresh && !summary) setLoading(true);
+      const current = ++sequence.current;
+      const params = reportPeriod(period, customDate);
+      if (!isRefresh) setLoading(true);
+      setError(false);
       try {
-        const res = await adminService.getReports(getPeriodParams(period, customDate));
+        const res = await adminService.getReports(params);
+        if (current !== sequence.current) return;
+        setRange(params);
         setSummary(res.data?.summary || null);
         setInstallers(res.data?.installer_performance || []);
         setAudits(res.data?.recent_audit_logs || []);
       } catch {
-        // keep previous state on transient failure
+        if (current === sequence.current) setError(true);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (current === sequence.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [period, customDate, summary]
+    [period, customDate]
   );
 
   useFocusEffect(
     useCallback(() => {
       loadReports();
+      return () => { sequence.current += 1; };
     }, [loadReports])
   );
 
@@ -162,7 +155,9 @@ export default function AdminReportsScreen() {
             </View>
           </View>
 
-          {loading ? (
+          {error ? (
+            <TouchableOpacity style={styles.centerBox} onPress={() => loadReports()}><Text style={styles.linkText}>Unable to load reports. Tap to retry.</Text></TouchableOpacity>
+          ) : loading ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color={COLORS.primary} />
             </View>
@@ -180,50 +175,26 @@ export default function AdminReportsScreen() {
                 />
               }
             >
-              {/* 2x2 Operational KPI Grid */}
               <View style={styles.kpiGrid}>
-                <TouchableOpacity
-                  style={styles.kpiCard}
-                  activeOpacity={0.85}
-                  onPress={() => router.push('/(tabs)/admin-assign')}
-                >
-                  <Ionicons name="checkmark-done-circle-outline" size={22} color={COLORS.primary} />
-                  <Text style={styles.kpiValue}>{summary?.completed_installations ?? 0}</Text>
-                  <Text style={styles.kpiLabel}>Completed Jobs</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.kpiCard}
-                  activeOpacity={0.85}
-                  onPress={() => router.push('/(tabs)/admin-assign')}
-                >
-                  <Ionicons name="time-outline" size={22} color="#B45309" />
-                  <Text style={styles.kpiValue}>{summary?.pending_jobs ?? 0}</Text>
-                  <Text style={styles.kpiLabel}>Active / Pending</Text>
-                </TouchableOpacity>
-
-                <View style={styles.kpiCard}>
-                  <Ionicons name="flash-outline" size={22} color="#0369A1" />
-                  <Text style={styles.kpiValue}>{summary?.tnb_upgrade_recommendations ?? 0}</Text>
-                  <Text style={styles.kpiLabel}>TNB Upgrades</Text>
-                </View>
-
-                <TouchableOpacity
-                  style={styles.kpiCard}
-                  activeOpacity={0.85}
-                  onPress={() => router.push('/(tabs)/admin-alerts')}
-                >
-                  <Ionicons name="shield-checkmark-outline" size={22} color="#7C3AED" />
-                  <Text style={styles.kpiValue}>{summary?.pending_warranties ?? 0}</Text>
-                  <Text style={styles.kpiLabel}>Pending Warranties</Text>
-                </TouchableOpacity>
+                {CARDS.map(([label, key, icon, color, screen, filter]) => (
+                  <TouchableOpacity key={key} style={[styles.kpiCard, wide && styles.wideKpi]} activeOpacity={0.8}
+                    accessibilityRole="button" accessibilityLabel={`${label}: ${summary?.[key] ?? 0}`}
+                    onPress={() => openList(screen, filter)}>
+                    <View style={styles.rowBetween}>
+                      <View style={[styles.kpiIcon, { backgroundColor: `${color}14` }]}><Ionicons name={icon} size={22} color={color} /></View>
+                      <Ionicons name="chevron-forward" size={16} color={COLORS.textLight} />
+                    </View>
+                    <Text style={styles.kpiValue}>{summary?.[key] ?? 0}</Text>
+                    <Text style={styles.kpiLabel}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
 
               {/* Financial Exposure Card */}
               <View style={styles.card}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.sectionTitle}>FINANCIAL SUMMARY</Text>
-                  <TouchableOpacity onPress={() => router.push('/(tabs)/admin-review')}>
+                  <TouchableOpacity onPress={() => openList('admin-review', 'all')}>
                     <Text style={styles.linkText}>Open Finance →</Text>
                   </TouchableOpacity>
                 </View>
@@ -233,12 +204,12 @@ export default function AdminReportsScreen() {
                     <Text style={styles.heroLabel}>Total Claims Volume</Text>
                     <Text style={styles.heroValue}>{fmtRm(summary?.total_claims_rm)}</Text>
                   </View>
-                  <View style={{ alignItems: 'flex-end' }}>
+                  <TouchableOpacity style={{ alignItems: 'flex-end' }} onPress={() => openList('admin-review', 'outstanding')}>
                     <Text style={styles.heroLabel}>Outstanding Payable</Text>
                     <Text style={[styles.heroValue, { color: '#B45309' }]}>
                       {fmtRm(summary?.outstanding_payable_rm)}
                     </Text>
-                  </View>
+                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.divider} />
@@ -254,14 +225,14 @@ export default function AdminReportsScreen() {
                   <Text style={styles.finLabel}>One-Way Mileage</Text>
                   <Text style={styles.finVal}>{fmtRm(summary?.mileage_claims_rm)}</Text>
                 </View>
-                <View style={styles.finRow}>
+                <TouchableOpacity style={styles.finRow} onPress={() => openList('admin-review', 'paid')}>
                   <Text style={[styles.finLabel, { color: COLORS.primary, fontWeight: '700' }]}>
                     Total Paid
                   </Text>
                   <Text style={[styles.finVal, { color: COLORS.primary }]}>
                     {fmtRm(summary?.paid_claims_rm)}
                   </Text>
-                </View>
+                </TouchableOpacity>
               </View>
 
               {/* Installer Performance */}
@@ -291,15 +262,20 @@ export default function AdminReportsScreen() {
                   <Text style={styles.emptyMeta}>No recent audit events recorded.</Text>
                 ) : (
                   audits.map((log) => (
-                    <View key={log.id} style={styles.auditRow}>
-                      <View style={styles.auditDot} />
+                    <TouchableOpacity key={log.id} style={styles.auditRow} disabled={!log.confirmation_id}
+                      onPress={() => router.push({ pathname: '/admin-job-detail', params: { id: String(log.confirmation_id) } })}>
+                      <View style={styles.kpiIcon}>
+                        <Ionicons name={log.event_type?.startsWith('claim.') ? 'receipt-outline' : 'briefcase-outline'} size={19} color={COLORS.primary} />
+                      </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.auditAction}>{log.action}</Text>
+                        <Text style={styles.auditMeta}>{[log.reference_number, log.customer_name].filter(Boolean).join(' · ')}</Text>
                         <Text style={styles.auditMeta}>
-                          {log.actor_name} · {log.created_at ? log.created_at.slice(0, 16).replace('T', ' ') : ''}
+                          {log.actor_name} · {log.created_at ? new Date(log.created_at).toLocaleString('en-MY') : ''}
                         </Text>
                       </View>
-                    </View>
+                      {!!log.confirmation_id && <Ionicons name="chevron-forward" size={16} color={COLORS.textLight} />}
+                    </TouchableOpacity>
                   ))
                 )}
               </View>
@@ -314,7 +290,7 @@ export default function AdminReportsScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: COLORS.canvas },
   viewport: { flex: 1, alignItems: 'center' },
-  shell: { flex: 1, width: '100%', maxWidth: 430, backgroundColor: COLORS.background },
+  shell: { flex: 1, width: '100%', maxWidth: 960, backgroundColor: COLORS.background },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -373,7 +349,9 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 4,
   },
-  kpiValue: { fontSize: 22, fontWeight: '800', color: COLORS.text, marginTop: 4 },
+  wideKpi: { width: '24%' },
+  kpiIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.mint },
+  kpiValue: { fontSize: 24, fontWeight: '800', color: COLORS.text, marginTop: 4 },
   kpiLabel: { fontSize: 12, fontWeight: '600', color: COLORS.textLight },
   card: {
     backgroundColor: COLORS.white,
@@ -407,13 +385,12 @@ const styles = StyleSheet.create({
   perfAmt: { fontSize: 13, fontWeight: '800', color: COLORS.primary },
   auditRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 10,
-    paddingVertical: 6,
+    paddingVertical: 12,
     borderTopWidth: 1,
     borderTopColor: '#F3F4F6',
   },
-  auditDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.primary, marginTop: 5 },
-  auditAction: { fontSize: 12, fontWeight: '600', color: COLORS.text },
-  auditMeta: { fontSize: 11, color: COLORS.textLight, marginTop: 1 },
+  auditAction: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  auditMeta: { fontSize: 12, color: COLORS.textLight, marginTop: 2 },
 });
