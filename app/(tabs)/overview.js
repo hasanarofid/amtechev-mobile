@@ -240,6 +240,19 @@ export default function HomeScreen() {
               <TouchableOpacity
                 style={styles.actionCard}
                 activeOpacity={0.8}
+                onPress={() => router.push('/inspection-visits')}
+              >
+                <Ionicons name="build-outline" size={26} color={COLORS.primary} />
+                <View style={styles.actionBody}>
+                  <Text style={styles.actionTitle}>Charger Inspection (RM150)</Text>
+                  <Text style={styles.actionSub}>Fault inspection &amp; flat RM150 claim (no transport)</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={COLORS.textLight} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionCard}
+                activeOpacity={0.8}
                 onPress={() => router.push('/(tabs)/history')}
               >
                 <Ionicons name="receipt-outline" size={26} color={COLORS.primary} />

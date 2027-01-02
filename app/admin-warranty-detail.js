@@ -44,6 +44,10 @@ export default function AdminWarrantyDetailScreen() {
   const [warranty, setWarranty] = useState(null);
   const [status, setStatus] = useState('pending');
   const [adminNotes, setAdminNotes] = useState('');
+  const [installers, setInstallers] = useState([]);
+  const [selectedInstallerId, setSelectedInstallerId] = useState(null);
+  const [visitDate, setVisitDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [assigning, setAssigning] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [alertState, setAlertState] = useState({ visible: false, tone: 'success', title: '', message: '' });
 
@@ -51,11 +55,16 @@ export default function AdminWarrantyDetailScreen() {
     if (!id) return;
     setLoading(true);
     try {
-      const res = await adminService.getWarrantyDetail(warrantyType, id);
+      const [res, jobsRes] = await Promise.all([
+        adminService.getWarrantyDetail(warrantyType, id),
+        warrantyType === 'inspection' ? adminService.getJobs('all', { per_page: 1 }) : Promise.resolve(null),
+      ]);
       const data = res.data?.warranty || null;
       setWarranty(data);
       if (data?.status) setStatus(data.status);
       if (data?.admin_notes) setAdminNotes(data.admin_notes);
+      if (data?.scheduled_inspection_date) setVisitDate(String(data.scheduled_inspection_date).slice(0, 10));
+      if (jobsRes?.data?.installers) setInstallers(jobsRes.data.installers);
     } catch {
       setWarranty(null);
     } finally {
@@ -66,6 +75,41 @@ export default function AdminWarrantyDetailScreen() {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  const handleAssignInspection = async () => {
+    if (!selectedInstallerId || !visitDate.trim()) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Incomplete Details',
+        message: 'Please choose an installer and visit date (YYYY-MM-DD).',
+      });
+      return;
+    }
+    setAssigning(true);
+    try {
+      const res = await adminService.assignWarrantyInspection(id, {
+        installer_id: selectedInstallerId,
+        visit_date: visitDate.trim(),
+      });
+      await loadDetail();
+      setAlertState({
+        visible: true,
+        tone: 'success',
+        title: 'Inspection Assigned',
+        message: res.data?.message || 'Charger inspection assigned to installer.',
+      });
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Assign Failed',
+        message: err?.response?.data?.message || 'Unable to assign charger inspection.',
+      });
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   const handleUpdate = async () => {
     setSaving(true);
@@ -215,6 +259,44 @@ export default function AdminWarrantyDetailScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
+
+              {warrantyType === 'inspection' ? (
+                <View style={styles.card}>
+                  <Text style={styles.sectionTitle}>ASSIGN CHARGER INSPECTION (RM150 FLAT)</Text>
+                  <View style={styles.chipWrap}>
+                    {installers.map((inst) => {
+                      const active = selectedInstallerId === inst.id;
+                      return (
+                        <TouchableOpacity
+                          key={inst.id}
+                          style={[styles.chip, active && styles.chipActive]}
+                          onPress={() => setSelectedInstallerId(inst.id)}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {inst.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    style={styles.input}
+                    value={visitDate}
+                    onChangeText={setVisitDate}
+                    placeholder="Visit Date (YYYY-MM-DD)"
+                    placeholderTextColor={COLORS.textLight}
+                  />
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, assigning && { opacity: 0.6 }]}
+                    disabled={assigning}
+                    onPress={handleAssignInspection}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {assigning ? 'Assigning...' : 'Assign Inspection Job to Installer'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
             </ScrollView>
           )}
         </View>

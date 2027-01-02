@@ -83,6 +83,11 @@ export default function AdminReviewScreen() {
   const [itemRejectTarget, setItemRejectTarget] = useState(null);
   const [itemRejectReason, setItemRejectReason] = useState('');
 
+  const [editItemTarget, setEditItemTarget] = useState(null);
+  const [editItemQty, setEditItemQty] = useState('');
+  const [editItemRate, setEditItemRate] = useState('');
+  const [editItemNotes, setEditItemNotes] = useState('');
+
   useEffect(() => {
     AsyncStorage.getItem('user').then((raw) => {
       if (!raw) return;
@@ -100,6 +105,48 @@ export default function AdminReviewScreen() {
     setReviewClaim(claim);
     setRejectMode(false);
     setRejectReason('');
+  };
+
+  const openEditItemModal = (it) => {
+    setEditItemTarget(it);
+    setEditItemQty(String(Number(it.quantity || 1)));
+    setEditItemRate(String(Number(it.unit_rate || 0)));
+    setEditItemNotes(it.notes || '');
+  };
+
+  const handleSaveEditItem = async () => {
+    if (!reviewClaim || !editItemTarget) return;
+    const qty = parseFloat(editItemQty);
+    const rate = parseFloat(editItemRate);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(rate) || rate < 0) {
+      setAlertState({
+        visible: true,
+        tone: 'warning',
+        title: 'Invalid Values',
+        message: 'Quantity must be greater than 0 and Rate must be 0 or higher.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await adminService.updateClaimItem(reviewClaim.id, editItemTarget.id, {
+        quantity: qty,
+        unit_rate: rate,
+        notes: editItemNotes.trim() || undefined,
+      });
+      setEditItemTarget(null);
+      await refreshSelectedClaim(reviewClaim.id);
+    } catch (err) {
+      setAlertState({
+        visible: true,
+        tone: 'danger',
+        title: 'Update Failed',
+        message: err?.response?.data?.message || 'Unable to update claim item.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReviewDecision = async (decision) => {
@@ -511,33 +558,40 @@ export default function AdminReviewScreen() {
                   </View>
                   <View style={{ alignItems: 'flex-end', gap: 4 }}>
                     <Text style={styles.itemAmt}>RM{Number(it.subtotal || 0).toFixed(2)}</Text>
-                    {reviewClaim?.status !== 'paid' && it.item_group === 'material' ? (
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <TouchableOpacity
-                          disabled={submitting}
-                          onPress={() => handleItemDecision(it, 'approved')}
-                        >
-                          <Ionicons
-                            name={it.item_status === 'approved' ? 'checkmark-circle' : 'checkmark-circle-outline'}
-                            size={18}
-                            color={COLORS.primary}
-                          />
+                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                      {!['paid', 'rejected'].includes(reviewClaim?.status) && it.pricing_type !== 'deduction' ? (
+                        <TouchableOpacity disabled={submitting} onPress={() => openEditItemModal(it)}>
+                          <Ionicons name="create-outline" size={17} color="#2563EB" />
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          disabled={submitting}
-                          onPress={() => {
-                            setItemRejectTarget(it);
-                            setItemRejectReason('');
-                          }}
-                        >
-                          <Ionicons
-                            name={it.item_status === 'rejected' ? 'close-circle' : 'close-circle-outline'}
-                            size={18}
-                            color={COLORS.danger}
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    ) : null}
+                      ) : null}
+                      {reviewClaim?.status !== 'paid' && it.item_group === 'material' ? (
+                        <>
+                          <TouchableOpacity
+                            disabled={submitting}
+                            onPress={() => handleItemDecision(it, 'approved')}
+                          >
+                            <Ionicons
+                              name={it.item_status === 'approved' ? 'checkmark-circle' : 'checkmark-circle-outline'}
+                              size={18}
+                              color={COLORS.primary}
+                            />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            disabled={submitting}
+                            onPress={() => {
+                              setItemRejectTarget(it);
+                              setItemRejectReason('');
+                            }}
+                          >
+                            <Ionicons
+                              name={it.item_status === 'rejected' ? 'close-circle' : 'close-circle-outline'}
+                              size={18}
+                              color={COLORS.danger}
+                            />
+                          </TouchableOpacity>
+                        </>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
               ))}
@@ -706,6 +760,68 @@ export default function AdminReviewScreen() {
         message={alertState.message}
         onConfirm={() => setAlertState({ visible: false, tone: 'success', title: '', message: '' })}
       />
+
+      {/* Edit Claim Item Center Modal (Finance & Master Admin) */}
+      <Modal
+        visible={Boolean(editItemTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditItemTarget(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdropCenter}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.modalTitle}>Edit Claim Item</Text>
+              <TouchableOpacity onPress={() => setEditItemTarget(null)}>
+                <Ionicons name="close" size={22} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.metaSmall}>{editItemTarget?.description}</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sectionLabel}>Quantity</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editItemQty}
+                  onChangeText={setEditItemQty}
+                  keyboardType="decimal-pad"
+                  placeholder="1"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sectionLabel}>Unit Rate (RM)</Text>
+                <TextInput
+                  style={styles.input}
+                  value={editItemRate}
+                  onChangeText={setEditItemRate}
+                  keyboardType="decimal-pad"
+                  placeholder="0.00"
+                />
+              </View>
+            </View>
+            <Text style={styles.metaSmall}>
+              New Subtotal: RM
+              {(Math.max(0, parseFloat(editItemQty) || 0) * Math.max(0, parseFloat(editItemRate) || 0)).toFixed(2)}
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={editItemNotes}
+              onChangeText={setEditItemNotes}
+              placeholder="Adjustment note (optional)..."
+            />
+            <TouchableOpacity
+              style={[styles.modalPrimaryBtn, submitting && { opacity: 0.6 }]}
+              disabled={submitting}
+              onPress={handleSaveEditItem}
+            >
+              <Text style={styles.approveText}>{submitting ? 'Saving...' : 'Save Item Changes'}</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* Authorised Deduction Center Modal */}
       <Modal

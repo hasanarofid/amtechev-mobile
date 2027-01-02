@@ -81,6 +81,14 @@ export const installerService = {
     api.post(`/v1/installer/jobs/${confirmationId}/auto-claim`, payload),
   submitClaim: (confirmationId, payload) =>
     api.post(`/v1/installer/jobs/${confirmationId}/claims`, payload),
+  getInspectionVisits: () => api.get('/v1/installer/inspection-visits'),
+  uploadInspectionVisitMedia: (visitId, formData) =>
+    api.post(`/v1/installer/inspection-visits/${visitId}/upload`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 60000,
+    }),
+  submitInspectionVisit: (visitId, payload) =>
+    api.post(`/v1/installer/inspection-visits/${visitId}/submit`, payload),
 };
 
 export const adminService = {
@@ -109,6 +117,8 @@ export const adminService = {
   reviewClaim: (claimId, payload) => api.post(`/v1/admin/claims/${claimId}/review`, payload),
   reviewClaimItem: (claimId, itemId, payload) =>
     api.post(`/v1/admin/claims/${claimId}/items/${itemId}/review`, payload),
+  updateClaimItem: (claimId, itemId, payload) =>
+    api.put(`/v1/admin/claims/${claimId}/items/${itemId}`, payload),
   addClaimDeduction: (claimId, payload) =>
     api.post(`/v1/admin/claims/${claimId}/deduction`, payload),
   payClaim: (claimId, formData) =>
@@ -120,6 +130,10 @@ export const adminService = {
   getWarrantyDetail: (type, id) => api.get(`/v1/admin/warranty/${type}/${id}`),
   updateWarrantyStatus: (type, id, payload) =>
     api.post(`/v1/admin/warranty/${type}/${id}/status`, payload),
+  assignWarrantyInspection: (id, payload) =>
+    api.post(`/v1/admin/warranty/inspection/${id}/assign`, payload),
+  createInspectionVisit: (payload) =>
+    api.post('/v1/admin/inspection-visits', payload),
 };
 
 export default api;
